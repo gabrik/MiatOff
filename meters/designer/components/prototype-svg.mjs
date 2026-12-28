@@ -27,15 +27,18 @@ function valueAllowed(value) {
   if (/url\s*\(/i.test(value)) return ref.test(value.trim());
   return true;
 }
-function copyStyle(source, target) {
+function copyStyle(source, target, isRoot) {
   const decls = [];
   for (const entry of source.split(";")) {
     if (!entry.trim()) continue;
     const i = entry.indexOf(":"),
       key = entry.slice(0, i).trim().toLowerCase(),
       value = entry.slice(i + 1).trim();
-    if (i < 1 || !styleNames.has(key) || !valueAllowed(value))
-      throw Error("Use presentation attributes or supported inline SVG styles");
+    if (i < 1) throw Error("Invalid inline SVG style");
+    // This legacy property supports filter effects, which the importer omits.
+    if (isRoot && key === "enable-background") continue;
+    if (!styleNames.has(key)) throw Error(`Unsupported inline SVG style: ${key}`);
+    if (!valueAllowed(value)) throw Error(`Unsupported value for SVG style: ${key}`);
     decls.push(`${key}:${value}`);
   }
   if (decls.length) target.setAttribute("style", decls.join(";"));
@@ -177,7 +180,7 @@ function cleanSvg(source) {
         continue;
       }
       if (!a.namespaceURI && a.localName === "style") {
-        copyStyle(a.value, to);
+        copyStyle(a.value, to, from === root);
         continue;
       }
       if (a.namespaceURI || !attrs.has(a.localName) || !valueAllowed(a.value))

@@ -298,7 +298,7 @@ test("online Studio opens Components without loading Meters or the builder", asy
   expect(await page.evaluate(() => !!window.__studio)).toBe(false);
 });
 
-test("Add image accepts SVG layer labels without copying metadata", async ({
+test("Add image accepts SVG layer labels and legacy Illustrator export settings", async ({
   page,
 }) => {
   await page.goto(DESIGNER_URL + "?test=1&mode=components");
@@ -307,7 +307,7 @@ test("Add image accepts SVG layer labels without copying metadata", async ({
     name: "labelled-icon.svg",
     mimeType: "image/svg+xml",
     buffer: Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" data-name="Layer 1" viewBox="0 0 128 160" x="0px" y="0px"><title>Example icon</title><path data-name="Icon" ${event} d="M16 32H112V128H16Z"/></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" data-name="Layer 1" style="enable-background:new 0 0 128 128; fill: #abc123;" viewBox="0 0 128 160" x="0px" y="0px"><title>Example icon</title><path data-name="Icon" ${event} d="M16 32H112V128H16Z"/></svg>`,
     ),
   });
   const choosing = page.waitForEvent("filechooser");
@@ -319,7 +319,8 @@ test("Add image accepts SVG layer labels without copying metadata", async ({
     (await img.getAttribute("href")).split(",")[1],
   );
   expect(svg).toContain('d="M16 32H112V128H16Z"');
-  expect(svg).not.toContain("data-name");
+  expect(svg).toContain('style="fill:#abc123"');
+  expect(svg).not.toMatch(/data-name|enable-background/);
   await frame
     .locator("#image-file")
     .setInputFiles(file('onclick="return false"'));
