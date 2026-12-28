@@ -142,6 +142,8 @@ function cleanSvg(source) {
       throw Error("SVG has too many elements or nested layers");
     for (const a of from.attributes) {
       if (a.namespaceURI === xmlns) continue;
+      // Illustrator and icon libraries use this as a layer label, not artwork.
+      if (!a.namespaceURI && a.localName === "data-name") continue;
       if (
         a.namespaceURI === illustrator &&
         a.localName === "extraneous" &&

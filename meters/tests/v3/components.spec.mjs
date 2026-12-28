@@ -298,6 +298,37 @@ test("online Studio opens Components without loading Meters or the builder", asy
   expect(await page.evaluate(() => !!window.__studio)).toBe(false);
 });
 
+test("Add image accepts SVG layer labels without copying metadata", async ({
+  page,
+}) => {
+  await page.goto(DESIGNER_URL + "?test=1&mode=components");
+  const frame = editor(page);
+  const file = (event = "") => ({
+    name: "labelled-icon.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" data-name="Layer 1" viewBox="0 0 128 160" x="0px" y="0px"><title>Example icon</title><path data-name="Icon" ${event} d="M16 32H112V128H16Z"/></svg>`,
+    ),
+  });
+  const choosing = page.waitForEvent("filechooser");
+  await frame.locator("#upload-image").click();
+  await (await choosing).setFiles(file());
+  const img = frame.locator("#canvas image");
+  await expect(img).toBeVisible();
+  const svg = decodeURIComponent(
+    (await img.getAttribute("href")).split(",")[1],
+  );
+  expect(svg).toContain('d="M16 32H112V128H16Z"');
+  expect(svg).not.toContain("data-name");
+  await frame
+    .locator("#image-file")
+    .setInputFiles(file('onclick="return false"'));
+  await expect(frame.locator("#status")).toContainText(
+    "Unsupported SVG attribute: onclick",
+  );
+  await expect(img).toHaveCount(1);
+});
+
 test("layer flash follows its threshold, survives export, and respects reduced motion", async ({
   page,
 }) => {
@@ -409,13 +440,11 @@ test("layer flash follows its threshold, survives export, and respects reduced m
       p.overlaps = [];
     }),
   );
-  await page
-    .locator("#component-library-file")
-    .setInputFiles({
-      name: "shift.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify({ ...file, components: [light] })),
-    });
+  await page.locator("#component-library-file").setInputFiles({
+    name: "shift.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ ...file, components: [light] })),
+  });
   await page.locator("#instruments-tab").click();
   await page
     .locator("#widget-gallery")
