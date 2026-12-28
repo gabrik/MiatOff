@@ -59,34 +59,33 @@
       .mode-switch button:disabled {
         cursor: progress;
       }
-      #home-studio {
+      iframe.studio-frame {
         position: fixed;
         left: 0;
-        top: 76px;
+        top: var(--studio-frame-top, 76px);
         width: 100%;
-        height: calc(100dvh - 76px);
+        height: calc(100dvh - var(--studio-frame-top, 76px));
         border: 0;
         background: #0b1018;
       }
-      body[data-designer-mode="home"]
-        > :not(.studio-header):not(#home-studio):not(#notice):not(script) {
+      body:is([data-designer-mode="home"], [data-designer-mode="components"])
+        > :not(.studio-header):not(.studio-frame):not(#notice):not(script) {
         display: none !important;
       }
-      /* A switch error stays readable above the Home frame. */
-      body[data-designer-mode="home"] > #notice:not([hidden]) {
+      /* Keep a switch error readable above either frame. */
+      body:is([data-designer-mode="home"], [data-designer-mode="components"]) > #notice:not([hidden]) {
         position: fixed;
-        top: 76px;
+        top: var(--studio-frame-top, 76px);
         left: 0;
         right: 0;
         z-index: 10;
       }
-      body[data-designer-mode="home"]
+      body:is([data-designer-mode="home"], [data-designer-mode="components"])
         .studio-header
         > :not(.brand):not(.mode-switch):not(.home-actions) {
         display: none !important;
       }
-      /* The Meters header's height, more when the Home actions wrap (the frame follows it). */
-      body[data-designer-mode="home"] .studio-header {
+      body:is([data-designer-mode="home"], [data-designer-mode="components"]) .studio-header {
         height: auto;
         min-height: 76px;
       }
@@ -116,7 +115,7 @@
           margin-left: auto;
         }
       }
-      /* Phones, both modes: the title and the switch on the first row, the actions on the second, then (Meters)
+      /* Phones: the title and the switch on the first row, the actions on the second, then (Meters)
          the editing-detail control. */
       @media (max-width: 767px) {
         .studio-header > .mode-switch {
@@ -125,6 +124,7 @@
           justify-self: end;
           align-self: center;
         }
+        .mode-switch button { padding-inline: 6px; }
         .studio-header > nav {
           grid-column: 1/-1;
           grid-row: 2;
@@ -159,6 +159,8 @@
           Meters</button
         ><button id="mode-home" data-mode="home" aria-pressed="false">
           Home menu
+        </button><button id="mode-components" data-mode="components" aria-pressed="false">
+          Components
         </button>
       </div>
       <div class="detail-control">
@@ -283,6 +285,8 @@
           hidden
         >
           <h2>Add an instrument</h2>
+          <button id="component-library-import">Import component library</button>
+          <input id="component-library-file" type="file" accept=".json,application/json" hidden />
           <label class="sr-only" for="instrument-search"
             >Search instruments</label
           ><input
@@ -294,6 +298,7 @@
             >Instrument category</label
           ><select id="instrument-category">
             <option value="all">All categories</option>
+            <option value="Custom components">Custom components</option>
             <option>Gauges</option>
             <option>Indicators</option>
             <option>Charts</option>
@@ -842,7 +847,8 @@
       accept="application/json,.json"
       hidden
     />
-    <iframe id="home-studio" title="MiatOff Home Designer" hidden></iframe>
+    <iframe id="home-studio" class="studio-frame" title="MiatOff Home Designer" hidden></iframe>
+    <iframe id="components-studio" class="studio-frame" title="MiatOff Component Designer" hidden></iframe>
     <script type="module" src="shared/studio.mjs"></script>
   </body>
 </html>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { componentType } from "../components/library-format.mjs";
 import * as M from "./model.mjs";
 import { styleFor } from "./layout.mjs";
 import * as P from "./presentation.mjs";
@@ -256,8 +257,19 @@ export class Inspector {
     for (const box of Object.values(this.applyBoxes ?? {})) box.hidden = true;
     const content = this.section("content", "Content"),
       appearance = this.section("appearance", "Appearance");
-    const defs = Object.values(P.properties);
     if (this.variantBox) this.variantBox.hidden = true;
+    if (ws.every((w) => w.type === componentType)) {
+      this.field(content, "widget.label", P.properties.label, common(ws.map((w) => w.label)),
+        (value) => ws.forEach((w) => { w.label = value; }), { disabled });
+      for (const key of ["x", "y", "w", "h", "locked", "hidden"]) {
+        const def = P.properties[key];
+        if (!def || def.minimumDetail > level) continue;
+        this.field(this.section("layout", "Layout"), "widget." + key, def, common(ws.map((w) => w[key])),
+          (value) => ws.forEach((w) => { w[key] = value; }), { disabled: disabled && key !== "locked" });
+      }
+      return;
+    }
+    const defs = Object.values(P.properties);
     for (const def of defs) {
       if (
         def.id.startsWith("style.") ||

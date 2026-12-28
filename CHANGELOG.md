@@ -8,6 +8,10 @@ tested on the MX-5; it never looks at the model, only at the firmware and the fi
 
 ## Unreleased
 
+- **Experimental Component Designer:** draw and save layered instruments with simulated readings. Import a component
+  library under **Add an instrument** and place its designs on Custom pages. Pages with these components are for
+  browser preview only. They cannot be sent to the USB builder.
+
 - **Commander knob on the US firmware (`cmu150_NA`, [#62](https://github.com/CeyssensHelder/MiatOff/issues/62)):** the check and install prompts answer to the knob there too, with the EU mapping. A touch-free check stick on a 2017 Mazda3 (US) reported the same stock `jci-dialog` and `Virtual Keyboard` as the EU unit. **Not tested in a car:** the knob mapping itself has not been tried on a US unit.
 
 - **Experimental online Meters Designer:** Docker Compose serves the editor with browser-local drafts, no accounts,

@@ -6,7 +6,7 @@ import defaults from "./playwright.config.mjs";
 process.env.METERS_DESIGNER_URL = "http://127.0.0.1:8898";
 export default defineConfig({
   ...defaults,
-  testMatch: ["builder.spec.mjs", "editor.spec.mjs", "custom-pages.spec.mjs", "first-run.spec.mjs", "studio-ui.spec.mjs"],
+  testMatch: ["builder.spec.mjs", "components.spec.mjs", "editor.spec.mjs", "custom-pages.spec.mjs", "first-run.spec.mjs", "studio-ui.spec.mjs"],
   webServer: {
     command: "node home-server.mjs",
     url: process.env.METERS_DESIGNER_URL + "/designer/index.html",

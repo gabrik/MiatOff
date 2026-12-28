@@ -12,6 +12,14 @@ The editor has one flat **Custom** collection. There is no theme picker or user-
 - Re-sending updates existing page IDs and preserves their include choices. Pages deleted from the editor are removed from the active builder list on the next send; their previous library copies are retained in the database's retired-pages records. The original grouped-library table is retained as well.
 - **Share current page** exports one page and its referenced images as a compatible v3 ThemeDocument wrapper. **Back up entire project** retains every Custom page, components and vehicle settings. Importing older theme files adds their pages to Custom while preserving the receiving vehicle profile. Contact sheets include all Custom pages.
 
+## Experimental Component Designer
+
+Open **Components** to draw an instrument from shapes, arcs, lines, ticks, text, and PNG or static SVG artwork. Set the reading for each live layer and test it with the simulator. Select **Save component** to keep it in this browser. Export the library as a JSON file to move it to another browser.
+
+In Meters, open **Add an instrument → Import component library**. Choose a component from **Custom components**. Drag it onto a free area of the page or select **Add instrument**. Components you saved in this browser are already in the list. Each placement is a separate copy. It uses the page simulator and keeps the units set in Components.
+
+**Browser preview only.** You can back up pages with these components as Designer files or export a PNG. To send the project to the USB builder, first remove any placed custom components. The car does not yet support these components. Use a layout download instead of a share link for these pages.
+
 ## Editing and preview
 
 **Editing detail** defaults to Basic. Its native slider and clickable Basic/Advanced/Expert labels reveal controls without changing the document, saved revision or undo history. Hidden custom settings remain active, with an explicit reveal action. Preferences (detail, panel widths, tabs and open sections) are stored separately and continue for the session if preference storage is unavailable.

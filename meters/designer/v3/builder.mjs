@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { hasPlacedComponents } from "./component-preview.mjs";
 import { setupDocument } from "./exports.mjs";
 import { clone } from "./model.mjs";
 import { allPages } from "./pages.mjs";
 
 export function builderSnapshot(project) {
+  if (hasPlacedComponents(project))
+    throw Error("Remove custom components from the pages before sending. These components are for browser preview only.");
   const snapshot = clone(
     setupDocument({
       ...project,

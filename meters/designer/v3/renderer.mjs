@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { componentType } from "../components/library-format.mjs";
+import { drawPlacedComponent } from "./component-preview.mjs";
 import { crisp, measurement, pixel, rect, segmentBox, snapRect, styleFor } from "./layout.mjs";
 import {
   range,
@@ -258,8 +260,12 @@ function panel(c, w, m) {
 function shrink(r, n) {
   return rect(r.x + n, r.y + n, r.w - 2 * n, r.h - 2 * n);
 }
-export function renderWidget(c, w, m, state, { measureOnly = false } = {}) {
+export function renderWidget(c, w, m, state, { measureOnly = false, componentImages } = {}) {
   if (w.hidden) return m;
+  if (w.type === componentType) {
+    if (!measureOnly) drawPlacedComponent(c, w, state, componentImages);
+    return m;
+  }
   const s = m.style,
     plot = m.plot,
     emit = (t, r, size, options = {}) =>
@@ -1350,7 +1356,7 @@ export function render(
   page,
   assets,
   state,
-  { mode = "night", guides = false, selection = [], issues = [] } = {},
+  { mode = "night", guides = false, selection = [], issues = [], componentImages } = {},
 ) {
   theme = pageTheme(theme, page);
   drawBackground(
@@ -1365,7 +1371,7 @@ export function render(
   for (const w of page.widgets) {
     if (w.hidden) continue;
     const m = measurement(c, w, theme, state, mode);
-    renderWidget(c, w, m, state);
+    renderWidget(c, w, m, state, { componentImages });
     measurements.push(m);
   }
   if (state.speed === null && state.rpm === null) {

@@ -13,6 +13,7 @@ export const instrumentNames = {
   number: "Number",
   radial: "Dial",
   bar: "Bar",
+  "component-preview": "Custom component",
   gmeter: "G-meter",
   shift: "Shift lights",
   warning: "Warning",

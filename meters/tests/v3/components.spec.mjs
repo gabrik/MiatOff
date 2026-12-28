@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { readFile } from "node:fs/promises";
+import { test, expect } from "@playwright/test";
+import { DESIGNER_URL } from "./config.mjs";
+
+const editor = (page) => page.frameLocator("#components-studio");
+
+async function nameComponent(frame, name) {
+  const field = frame.getByLabel("Component name", { exact: true });
+  await field.fill(name);
+  await field.press("Tab");
+}
+
+test("Components preserves canvas edits while switching Studio modes", async ({
+  page,
+}) => {
+  await page.goto(
+    DESIGNER_URL + "?test=1&db=components-" + crypto.randomUUID(),
+  );
+  await page.waitForFunction(() => !!window.__studio);
+  const before = await page.evaluate(() =>
+    JSON.stringify(__studio.store.project),
+  );
+  const frame = editor(page),
+    tab = page.locator("#mode-components");
+  await expect(page.locator("#components-studio")).not.toHaveAttribute(
+    "src",
+    /./,
+  );
+  await tab.click();
+  await expect(tab).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    frame.getByRole("button", { name: "Save component" }),
+  ).toBeVisible();
+  await expect(frame.getByText(/cannot go on USB\s+sticks/)).toBeVisible();
+  await expect(page.locator("#send-builder")).toBeHidden();
+  await nameComponent(frame, "Unfinished coolant gauge");
+  await frame.getByRole("button", { name: "Run sweep" }).click();
+  await page.locator("#mode-meters").click();
+  await expect(page.locator("#components-studio")).toBeHidden();
+  await expect(page.locator("#send-builder")).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.stringify(__studio.store.project)),
+  ).toBe(before);
+  await tab.click();
+  await expect(frame.getByLabel("Component name", { exact: true })).toHaveValue(
+    "Unfinished coolant gauge",
+  );
+  await expect(frame.getByRole("button", { name: "Run sweep" })).toBeVisible();
+  await frame.getByRole("button", { name: "Save component" }).click();
+  await page.reload();
+  await expect(tab).toHaveAttribute("aria-pressed", "true");
+  await frame
+    .getByRole("button", { name: "Unfinished coolant gauge", exact: true })
+    .click();
+  await expect(frame.getByLabel("Component name", { exact: true })).toHaveValue(
+    "Unfinished coolant gauge",
+  );
+});
+
+test("Components exports and imports library files without uploading", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const url = new URL(DESIGNER_URL);
+  url.searchParams.set("mode", "components");
+  const writes = [];
+  page.on("request", (request) => {
+    if (["POST", "PUT", "DELETE", "PATCH"].includes(request.method()))
+      writes.push(request.url());
+  });
+  await page.goto(url.href);
+  const frame = editor(page);
+  await expect(
+    frame.getByRole("button", { name: "Save component" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await nameComponent(frame, "Portable instrument");
+  await frame.getByRole("button", { name: "Save component" }).click();
+  const downloaded = page.waitForEvent("download");
+  await frame.getByRole("button", { name: "Export", exact: true }).click();
+  const buffer = await readFile(await (await downloaded).path());
+  const library = JSON.parse(buffer);
+  expect(library.kind).toBe("MiatOffComponentPrototypeLibrary");
+  await frame.locator("#library-file").setInputFiles({
+    name: "components.json",
+    mimeType: "application/json",
+    buffer,
+  });
+  await expect(
+    frame.getByRole("button", { name: "Portable instrument", exact: true }),
+  ).toHaveCount(2);
+  expect(writes).toEqual([]);
+});
+
+test("tick labels have independent text sizes and save individual overrides", async ({
+  page,
+}) => {
+  await page.goto(DESIGNER_URL + "?test=1&mode=components");
+  const frame = editor(page);
+  await frame
+    .locator("#layers .layer-name")
+    .filter({ hasText: "Scale ticks" })
+    .click();
+  const size = frame.getByLabel("Label text size (px)", { exact: true });
+  const labels = frame.locator("#canvas [data-tick-label]"),
+    tick = frame.locator("#canvas [data-tick] line").first();
+  const length = await tick.getAttribute("y2"),
+    position = await labels.first().getAttribute("transform");
+  async function setSize(value) {
+    await size.fill(value);
+    await size.press("Tab");
+  }
+  await setSize("23");
+  await expect(labels.first()).toHaveAttribute("font-size", "23");
+  await expect(labels.last()).toHaveAttribute("font-size", "23");
+  await expect(labels.first()).toHaveAttribute("transform", position);
+  await expect(tick).toHaveAttribute("y2", length);
+  await labels.first().click();
+  await expect(size).toHaveAttribute("placeholder", "23");
+  await setSize("32");
+  await expect(labels.first()).toHaveAttribute("font-size", "32");
+  await expect(labels.last()).toHaveAttribute("font-size", "23");
+  await setSize("");
+  await expect(labels.first()).toHaveAttribute("font-size", "23");
+  await setSize("27");
+  await frame.getByRole("button", { name: "Save component" }).click();
+  await page.reload();
+  await frame
+    .getByRole("button", { name: "Touring RPM dial", exact: true })
+    .click();
+  await expect(labels.first()).toHaveAttribute("font-size", "27");
+  await expect(labels.last()).toHaveAttribute("font-size", "23");
+});
+
+test("imported components stay in Meters, render on the page, and cannot be sent to USB", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.text().startsWith("Component preview failed"))
+      errors.push(msg.text());
+  });
+  await page.goto(
+    DESIGNER_URL +
+      "?test=1&mode=components&db=library-route-" +
+      crypto.randomUUID(),
+  );
+  const frame = editor(page);
+  await nameComponent(frame, "Gauge for library route");
+  await frame.getByRole("button", { name: "Save component" }).click();
+  const downloaded = page.waitForEvent("download");
+  await frame.getByRole("button", { name: "Export", exact: true }).click();
+  const sample = await readFile(await (await downloaded).path());
+  const fixture = process.env.MIATOFF_COMPONENT_LIBRARY_FIXTURE;
+  const source = JSON.parse(fixture ? await readFile(fixture) : sample);
+  const name = source.components[0].name;
+  const file = (document) => ({
+    name: "miatoff-prototype-library.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(document)),
+  });
+  await page.locator("#mode-meters").click();
+  await page.waitForFunction(() => !!window.__studio);
+  const imported = page.locator("#component-library-file");
+  const project = () =>
+    page.evaluate(() => JSON.stringify(__studio.store.project));
+  const before = await project();
+  await imported.setInputFiles(file(source));
+  const catalog = page.locator("#widget-gallery [data-custom-component]");
+  await expect(page.locator("#mode-meters")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator("#instrument-category")).toHaveValue(
+    "Custom components",
+  );
+  await expect(catalog).toHaveCount(1 + source.components.length);
+  expect(await project()).toBe(before);
+  await imported.setInputFiles(file({ ...source, version: 99 }));
+  await expect(page.locator("#status")).toContainText(
+    "This component library version is not supported",
+  );
+  await expect(catalog).toHaveCount(1 + source.components.length);
+  await page.evaluate(() =>
+    __studio.command("Clear test page", () => {
+      const p = __studio.store.project.themes
+        .flatMap((t) => t.pages)
+        .find((p) => p.id === __studio.store.view.pageId);
+      p.widgets = [];
+      p.groups = [];
+      p.overlaps = [];
+    }),
+  );
+  const thumb = catalog.getByRole("button", { name, exact: true }).last();
+  await page.locator("#instruments-tab").click();
+  const blank = await page
+    .locator("#canvas")
+    .evaluate((canvas) => canvas.toDataURL());
+  await thumb.dragTo(page.locator("#canvas"));
+  await expect(page.locator("#layers")).toContainText(name);
+  await expect
+    .poll(() =>
+      page.locator("#canvas").evaluate((canvas) => canvas.toDataURL()),
+    )
+    .not.toBe(blank);
+  const renderImage = (value) =>
+    page.evaluate(
+      async ({ source, value }) => {
+        const { render } = await import("./v3/renderer.mjs");
+        const { prepareComponentImages } = await import(
+          "./v3/component-preview.mjs"
+        );
+        const project = __studio.store.project;
+        const p = project.themes
+          .flatMap((t) => t.pages)
+          .find((p) => p.id === __studio.store.view.pageId);
+        const binding = source.components[0].props.defaultReading;
+        const state = {
+          ...__studio.sim.state,
+          [binding === "none" ? "rpm" : binding]: value,
+        };
+        const canvas = document.createElement("canvas");
+        canvas.width = 800;
+        canvas.height = 480;
+        const ctx = canvas.getContext("2d");
+        const theme = project.themes.find((t) => t.pages.includes(p));
+        const images = await prepareComponentImages(p, state);
+        render(ctx, theme, p, project.assets, state, {
+          componentImages: images,
+        });
+        return { imageCount: images.size, data: canvas.toDataURL() };
+      },
+      { source, value },
+    );
+  const lower = await renderImage(45),
+    higher = await renderImage(120);
+  expect(lower.imageCount).toBe(1);
+  expect(higher.data).not.toBe(lower.data);
+  await page.locator("#undo").click();
+  await expect(page.locator("#layers")).not.toContainText(name);
+  await thumb.click();
+  await page
+    .getByRole("button", { name: "Add instrument", exact: true })
+    .click();
+  await expect(page.locator("#layers")).toContainText(name);
+  const placed = await project();
+  expect(
+    JSON.parse(placed)
+      .themes.flatMap((t) => t.pages)
+      .flatMap((p) => p.widgets)
+      .some((w) => w.type === "component-preview" && w.label === name),
+  ).toBe(true);
+  await page.evaluate(() => __studio.flush());
+  const requests = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/builder/")) requests.push(r.url());
+  });
+  await page.locator("#send-builder").click();
+  await expect(page.locator("#builder-feedback")).toContainText(
+    "browser preview only",
+  );
+  expect(requests).toEqual([]);
+  const shareError = await page.evaluate(async () => {
+    const { createLayoutLink, layoutDocument } = await import(
+      "./v3/layout-share.mjs"
+    );
+    try {
+      await createLayoutLink(layoutDocument(__studio.store.project));
+    } catch (error) {
+      return error.message;
+    }
+  });
+  expect(shareError).toContain("Download a layout file instead");
+  await page.reload();
+  await expect(page.locator("#layers")).toContainText(name);
+  await expect(
+    page.locator("#widget-gallery [data-custom-component]"),
+  ).toHaveCount(1 + source.components.length);
+  expect(errors).toEqual([]);
+});
+
+test("online Studio opens Components without loading Meters or the builder", async ({
+  page,
+}) => {
+  await page.goto(DESIGNER_URL + "?test=1&online=1&mode=components");
+  await expect(page.locator("#mode-components")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator("#mode-home")).toBeHidden();
+  await expect(
+    editor(page).getByRole("button", { name: "Save component" }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => !!window.__studio)).toBe(false);
+});

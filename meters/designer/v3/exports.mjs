@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { prepareComponentImages } from "./component-preview.mjs";
 import { clone, validate } from "./model.mjs";
 import { prepareAssets, render } from "./renderer.mjs";
 export function referencedAssets(project, theme) {
@@ -45,6 +46,7 @@ export async function png({
   mode = "night",
   contact = false,
 }) {
+  state = structuredClone(state);
   await document.fonts.ready;
   await prepareAssets(assets);
   const canvas = document.createElement("canvas");
@@ -62,7 +64,8 @@ export async function png({
       c.fillText(page.name + " · " + mode, 16, 28);
       c.translate(0, 40);
     }
-    render(c, entries?.[i]?.theme ?? theme, page, assets, state, { mode });
+    const componentImages = await prepareComponentImages(page, state);
+    render(c, entries?.[i]?.theme ?? theme, page, assets, state, { mode, componentImages });
     c.restore();
   }
   return new Promise((resolve, reject) =>

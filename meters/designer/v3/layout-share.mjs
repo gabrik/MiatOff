@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { hasPlacedComponents } from './component-preview.mjs';
+import { componentType } from '../components/library-format.mjs';
 import { validate } from './model.mjs';
 import { setupDocument } from './exports.mjs';
 
@@ -14,6 +16,8 @@ async function request(path, options) {
 }
 
 export async function createLayoutLink(document) {
+  if (hasPlacedComponents(document) || document.library.some((item) => item.widgets.some((w) => w.type === componentType)))
+    throw Error('Share links do not support custom components yet. Download a layout file instead.');
   const result = await request('/api/shares', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(document),
