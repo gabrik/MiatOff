@@ -1,3 +1,4 @@
+import { flashPhase } from "../components/component-flash.mjs";
 import * as P from "./presentation.mjs";
 import { Inspector } from "./inspector.mjs";
 import { Workspace } from "./workspace.mjs";
@@ -2112,6 +2113,7 @@ function frame(now) {
     {
       mode,
       guides: !preview && $("guides").checked,
+      componentPhase: sim.running ? flashPhase(now) : null,
       selection: preview ? [] : store.view.selection,
       issues: preview ? [] : issues,
     },

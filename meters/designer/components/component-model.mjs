@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { flashRates } from "./component-flash.mjs";
 import { isReading } from "./prototype-readings.mjs";
 import { validatePngDataURL, maxLibraryBytes } from "./prototype-png.mjs";
 import { readSvgDataURL, svgPathInfo, svgPrefix } from "./prototype-svg.mjs";
@@ -141,6 +142,7 @@ const layer = (type, options = {}) => ({
   zones: [],
   colorReading: "same",
   textThresholds: [],
+  flash: null,
   zoneWidth: null,
   segments: 1,
   segmentGap: 3,
@@ -240,6 +242,21 @@ function validSvgPaint(data, paint) {
       ),
   );
 }
+function validFlash(rule) {
+  if (rule === null) return true;
+  return (
+    rule &&
+    typeof rule === "object" &&
+    !Array.isArray(rule) &&
+    (["layer", componentReading].includes(rule.reading) ||
+      isReading(rule.reading)) &&
+    inRange(rule.threshold, -thresholdMax, thresholdMax) &&
+    ["above", "below"].includes(rule.direction) &&
+    flashRates.includes(rule.rate) &&
+    ["color", "off"].includes(rule.mode) &&
+    hex(rule.color)
+  );
+}
 function deserialize(entry) {
   if (
     typeof entry?.name !== "string" ||
@@ -301,6 +318,7 @@ function deserialize(entry) {
           new Set(w.textThresholds.map((rule) => rule.value)).size !==
             w.textThresholds.length)) ||
       (w.hidden !== undefined && typeof w.hidden !== "boolean") ||
+      (w.flash !== undefined && !validFlash(w.flash)) ||
       (w.rotation !== undefined && !inRange(w.rotation, -180, 180)) ||
       (w.tickLayout !== undefined && !["arc", "line"].includes(w.tickLayout)) ||
       (w.tickStoredRy != null &&
@@ -402,6 +420,10 @@ function deserialize(entry) {
     const out = layer(w.type);
     for (const key of Object.keys(out))
       if (key !== "id" && Object.hasOwn(w, key)) out[key] = w[key];
+    if (w.flash) {
+      const { reading, direction, threshold, rate, mode, color } = w.flash;
+      out.flash = { reading, direction, threshold, rate, mode, color };
+    }
     if (w.type === "image") {
       if (typeof w.data === "string" && w.data.startsWith(svgPrefix))
         out.data = readSvgDataURL(w.data).data;

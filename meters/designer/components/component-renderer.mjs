@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { flashPaint } from "./component-flash.mjs";
 import { readings, isReading, readingFormat } from "./prototype-readings.mjs";
 import { recolorSvg, svgPrefix } from "./prototype-svg.mjs";
 import {
@@ -60,10 +61,35 @@ export {
   arcPath,
 };
 const svgImageCache = new WeakMap();
+function paintFlash(g, layer, color) {
+  if (!color) return;
+  g.dataset.flashPaint = color;
+  if (color === "off") {
+    g.setAttribute("opacity", "0");
+    return;
+  }
+  for (const node of g.querySelectorAll("[fill], [stroke]")) {
+    for (const attr of ["fill", "stroke"])
+      if (/^#[0-9a-f]{6}$/i.test(node.getAttribute(attr) ?? ""))
+        node.setAttribute(attr, color);
+  }
+  const image = g.querySelector("image");
+  if (!image) return;
+  const id = `image-alert-${layer.id}`;
+  const filter = element("filter", { id }, g);
+  element("feFlood", { "flood-color": color }, filter);
+  element("feComposite", { in2: "SourceAlpha", operator: "in" }, filter);
+  image.setAttribute("filter", `url(#${id})`);
+}
+export const flashReading = (w) =>
+  w.flash?.reading === "layer" ? w.reading : w.flash?.reading;
+
 export function createLayerRenderer({
   effective,
   range,
   valueOf,
+  readingValue = valueOf,
+  phase = () => null,
   layerReading,
   resolveReading,
   visible,
@@ -586,10 +612,6 @@ export function createLayerRenderer({
       );
   }
   function drawLayer(w, parent) {
-    const p = effective(),
-      color = w.accent ? p.accent : w.color;
-    const source = layerReading(w),
-      live = isReading(source);
     if (!visible(w)) return;
     const g = element(
       "g",
@@ -601,6 +623,18 @@ export function createLayerRenderer({
       },
       parent,
     );
+    paintLayer(w, g);
+    if (w.flash) {
+      const key = resolveReading(flashReading(w));
+      if (isReading(key))
+        paintFlash(g, w, flashPaint(w.flash, readingValue(key), phase()));
+    }
+  }
+  function paintLayer(w, g) {
+    const p = effective(),
+      color = w.accent ? p.accent : w.color;
+    const source = layerReading(w),
+      live = isReading(source);
     const rect = {
       x: w.x - w.rx,
       y: w.y - w.ry,
@@ -949,11 +983,19 @@ export const resolveComponentReading = (props, key) =>
   key === componentReading ? props.defaultReading : key;
 export const componentRange = (props, key) =>
   key === "rpm" ? { ...readings.rpm, max: props.rpmLimit } : readings[key];
-export function drawComponent(component, values, width, height) {
+export function drawComponent(
+  component,
+  values,
+  width,
+  height,
+  flashPhase = null,
+) {
   const { props, artboard } = component;
   const range = (key) => componentRange(props, key);
   const { drawLayer } = createLayerRenderer({
     effective: () => props,
+    phase: () => flashPhase,
+    readingValue: (key) => values[key],
     range,
     layerReading: (w) => resolveComponentReading(props, w.reading),
     resolveReading: (key) => resolveComponentReading(props, key),

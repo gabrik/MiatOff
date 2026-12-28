@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { defaultFlash, flashPhase, flashRates } from "./component-flash.mjs";
 import {
   glyph,
   storageKey,
@@ -522,6 +523,8 @@ const {
   valueOf,
   layerReading,
   resolveReading,
+  readingValue: (key) => samples[key],
+  phase: () => (animation !== null ? flashPhase(performance.now()) : null),
   visible,
   activeMarker,
   isPreview: () => preview,
@@ -1394,6 +1397,86 @@ function editSvgPaths(w, host) {
   }
   host.append(section);
 }
+function flashFields(w, host) {
+  const details = document.createElement("details"),
+    fields = document.createElement("div");
+  details.open = !!w.flash;
+  fields.className = "fields";
+  details.append(uiText("summary", "Flash"), fields);
+  host.append(details);
+  fields.append(
+    field("Enable flash", "checkbox", !!w.flash, (enabled) => {
+      change(() => {
+        w.flash = enabled ? { ...defaultFlash } : null;
+      });
+    }),
+  );
+  if (!w.flash) return;
+  const rule = w.flash;
+  const set = (key, value) =>
+    change(() => {
+      rule[key] = value;
+    });
+  const choices = (options) => ({ choices: options });
+  fields.append(
+    field(
+      "Flash reading",
+      "select",
+      rule.reading,
+      (v) => set("reading", v),
+      choices([
+        ["layer", "Layer reading"],
+        sharedReadingChoice(),
+        ...readingChoices.slice(1),
+      ]),
+    ),
+    field(
+      "Flash condition",
+      "select",
+      rule.direction,
+      (v) => set("direction", v),
+      choices([
+        ["above", "At or above"],
+        ["below", "At or below"],
+      ]),
+    ),
+    field(
+      "Flash threshold",
+      "number",
+      rule.threshold,
+      (v) => set("threshold", v),
+      { min: -thresholdMax, max: thresholdMax, step: 0.01 },
+    ),
+    field(
+      "Flash mode",
+      "select",
+      rule.mode,
+      (v) => set("mode", v),
+      choices([
+        ["color", "Normal and alert color"],
+        ["off", "On and off"],
+      ]),
+    ),
+    field(
+      "Flashes per second",
+      "select",
+      String(rule.rate),
+      (v) => set("rate", Number(v)),
+      choices(flashRates.map((rate) => [String(rate), String(rate)])),
+    ),
+  );
+  if (rule.mode === "color")
+    fields.append(
+      field("Flash color", "color", rule.color, (v) => set("color", v)),
+    );
+  fields.append(
+    uiText(
+      "p",
+      "Use Run sweep to see the flash. Paused and reduced-motion previews stay steady.",
+    ),
+  );
+}
+
 function inspector() {
   const ins = $("inspector"),
     binding = $("binding"),
@@ -1494,6 +1577,7 @@ function inspector() {
     );
   } else {
     ins.append(uiText("h2", "Selected layer"));
+    flashFields(w, ins);
     const fields = document.createElement("div");
     fields.className = "fields";
     ins.append(fields);
@@ -2721,6 +2805,7 @@ function stop() {
 $("play").onclick = () => {
   if (animation !== null) {
     stop();
+    paint();
     return;
   }
   $("play").textContent = "Stop sweep";

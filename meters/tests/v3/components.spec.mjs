@@ -297,3 +297,160 @@ test("online Studio opens Components without loading Meters or the builder", asy
   ).toBeVisible();
   expect(await page.evaluate(() => !!window.__studio)).toBe(false);
 });
+
+test("layer flash follows its threshold, survives export, and respects reduced motion", async ({
+  page,
+}) => {
+  await page.goto(DESIGNER_URL + "?test=1&mode=components");
+  const frame = editor(page);
+  await frame
+    .locator("#layers .layer-name")
+    .filter({ hasText: "Live sweep" })
+    .click();
+  await frame
+    .locator("#inspector summary")
+    .filter({ hasText: /^Flash$/ })
+    .click();
+  await frame.getByLabel("Enable flash", { exact: true }).check();
+  const alarm = frame.locator("#canvas .layer-hit[data-flash-paint]");
+  const rpm = frame.locator("#sim-value");
+  const setRpm = (value) =>
+    rpm.evaluate((el, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+  await setRpm(6499);
+  await expect(alarm).toHaveCount(0);
+  await setRpm(6500);
+  await expect(alarm).toHaveAttribute("data-flash-paint", "#ff5b50");
+  await frame.locator("#sim-reading").selectOption("coolant");
+  await frame.getByRole("button", { name: "Run sweep" }).click();
+  const phases = await frame.locator("#canvas").evaluate(async (canvas) => {
+    const seen = new Set();
+    const end = performance.now() + 700;
+    while (performance.now() < end) {
+      seen.add(
+        canvas.querySelector("[data-flash-paint]")?.dataset.flashPaint ??
+          "normal",
+      );
+      await new Promise(requestAnimationFrame);
+    }
+    return [...seen];
+  });
+  expect(phases.sort()).toEqual(["#ff5b50", "normal"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(alarm).toHaveAttribute("data-flash-paint", "#ff5b50");
+  await frame.getByRole("button", { name: "Stop sweep" }).click();
+  await frame.getByRole("button", { name: "Save component" }).click();
+  const downloaded = page.waitForEvent("download");
+  await frame.getByRole("button", { name: "Export", exact: true }).click();
+  const buffer = await readFile(await (await downloaded).path());
+  const file = JSON.parse(buffer);
+  expect(
+    file.components[0].layers.find((layer) => layer.name === "Live sweep")
+      .flash,
+  ).toEqual({
+    reading: "rpm",
+    direction: "above",
+    threshold: 6500,
+    rate: 3,
+    mode: "color",
+    color: "#ff5b50",
+  });
+  await frame.locator("#library-file").setInputFiles({
+    name: "flash-library.json",
+    mimeType: "application/json",
+    buffer,
+  });
+  await expect(frame.locator("#library .library-name")).toHaveCount(2);
+  file.components[0].layers.find(
+    (layer) => layer.name === "Live sweep",
+  ).flash.rate = 4;
+  await frame.locator("#library-file").setInputFiles({
+    name: "invalid-flash.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await expect(frame.locator("#library-import-feedback")).toContainText(
+    "Invalid layer",
+  );
+  await expect(frame.locator("#library .library-name")).toHaveCount(2);
+
+  // Place a static shape with the same flash rule. Its center pixel can only
+  // change color because of the flash, not motion in the simulated readings.
+  const light = JSON.parse(buffer).components[0];
+  const sweep = light.layers.find((layer) => layer.name === "Live sweep");
+  light.name = "Shift light test";
+  light.layers = [
+    {
+      ...sweep,
+      type: "rect",
+      x: 200,
+      y: 200,
+      rx: 160,
+      ry: 160,
+      fill: true,
+      fillColor: "#33aa88",
+      color: "#33aa88",
+      reading: "none",
+      accent: false,
+    },
+  ];
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.locator("#mode-meters").click();
+  await page.waitForFunction(() => !!window.__studio);
+  await page.evaluate(() =>
+    __studio.command("Clear test page", () => {
+      const p = __studio.store.project.themes
+        .flatMap((t) => t.pages)
+        .find((p) => p.id === __studio.store.view.pageId);
+      p.widgets = [];
+      p.groups = [];
+      p.overlaps = [];
+    }),
+  );
+  await page
+    .locator("#component-library-file")
+    .setInputFiles({
+      name: "shift.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ ...file, components: [light] })),
+    });
+  await page.locator("#instruments-tab").click();
+  await page
+    .locator("#widget-gallery")
+    .getByRole("button", { name: light.name, exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Add instrument", exact: true })
+    .click();
+  await page.evaluate(() => {
+    __studio.sim.setManual("rpm", 7000);
+    __studio.render();
+  });
+  await page.locator("#play").click();
+  const colors = await page
+    .locator("#canvas")
+    .evaluate(async (canvas, label) => {
+      const w = __studio.store.project.themes
+        .flatMap((t) => t.pages)
+        .flatMap((p) => p.widgets)
+        .find((w) => w.label === label);
+      const ctx = canvas.getContext("2d"),
+        result = new Set();
+      const end = performance.now() + 1200;
+      while (
+        performance.now() < end &&
+        !(result.has("51,170,136") && result.has("255,91,80"))
+      ) {
+        result.add(
+          [...ctx.getImageData(w.x + w.w / 2, w.y + w.h / 2, 1, 1).data]
+            .slice(0, 3)
+            .join(),
+        );
+        await new Promise(requestAnimationFrame);
+      }
+      return [...result];
+    }, light.name);
+  expect(colors).toEqual(expect.arrayContaining(["51,170,136", "255,91,80"]));
+});

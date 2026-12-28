@@ -260,10 +260,10 @@ function panel(c, w, m) {
 function shrink(r, n) {
   return rect(r.x + n, r.y + n, r.w - 2 * n, r.h - 2 * n);
 }
-export function renderWidget(c, w, m, state, { measureOnly = false, componentImages } = {}) {
+export function renderWidget(c, w, m, state, { measureOnly = false, componentImages, componentPhase = null } = {}) {
   if (w.hidden) return m;
   if (w.type === componentType) {
-    if (!measureOnly) drawPlacedComponent(c, w, state, componentImages);
+    if (!measureOnly) drawPlacedComponent(c, w, state, componentImages, componentPhase);
     return m;
   }
   const s = m.style,
@@ -1356,7 +1356,7 @@ export function render(
   page,
   assets,
   state,
-  { mode = "night", guides = false, selection = [], issues = [], componentImages } = {},
+  { mode = "night", guides = false, selection = [], issues = [], componentImages, componentPhase = null } = {},
 ) {
   theme = pageTheme(theme, page);
   drawBackground(
@@ -1371,7 +1371,7 @@ export function render(
   for (const w of page.widgets) {
     if (w.hidden) continue;
     const m = measurement(c, w, theme, state, mode);
-    renderWidget(c, w, m, state, { componentImages });
+    renderWidget(c, w, m, state, { componentImages, componentPhase });
     measurements.push(m);
   }
   if (state.speed === null && state.rpm === null) {

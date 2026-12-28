@@ -18,6 +18,8 @@ Open **Components** to draw an instrument from shapes, arcs, lines, ticks, text,
 
 In Meters, open **Add an instrument → Import component library**. Choose a component from **Custom components**. Drag it onto a free area of the page or select **Add instrument**. Components you saved in this browser are already in the list. Each placement is a separate copy. It uses the page simulator and keeps the units set in Components.
 
+To make a shift light, select its layer and open **Flash**. Enable it, choose **Engine RPM** and **At or above**, and set your shift RPM. Alternate between the normal color and an alert color, or choose **On and off**. Rates are limited to 3 flashes per second. Start the simulator to see the flash. Paused and reduced-motion previews stay steady.
+
 **Browser preview only.** You can back up pages with these components as Designer files or export a PNG. To send the project to the USB builder, first remove any placed custom components. The car does not yet support these components. Use a layout download instead of a share link for these pages.
 
 ## Editing and preview
