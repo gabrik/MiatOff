@@ -68,6 +68,8 @@ METERS_FILES = {
     "app/meters/js/units.js": "meters/js/units.js",
     "app/meters/js/custom-pages.js": "meters/js/custom-pages.js",
     "app/meters/js/custom.js": "meters/js/custom.js",
+    "app/meters/js/component-geometry.js": "meters/js/component-geometry.js",
+    "app/meters/js/component-runtime.js": "meters/js/component-runtime.js",
     "app/meters/js/shiftsound.js": "meters/js/shiftsound.js",
     "app/meters/js/app.js": "meters/js/app.js",
     "app/meters/fonts/ChakraPetch-Bold.ttf": "meters/fonts/ChakraPetch-Bold.ttf",
@@ -109,6 +111,18 @@ def car_page(setup: dict, images: dict) -> dict:
         "widgets": [{k: v for k, v in w.items() if k not in CUSTOM_DROP} for w in page["widgets"]],
         "vehicle": {"rpm": vehicle["rpm"], "units": vehicle["units"], **car_gearing(vehicle)},
     }
+    for widget in out["widgets"]:
+        if widget["type"] != meters_library.COMPONENT_TYPE:
+            continue
+        component = meters_library.validate_component(widget)
+        for layer in component["layers"]:
+            if layer["type"] == "image":
+                data = layer["data"]
+                digest = hashlib.sha256(data.encode("ascii")).hexdigest()
+                images[digest] = data
+                layer["data"] = digest
+        widget.pop("componentSource")
+        widget["component"] = component
     if page.get("shiftSound") is True:   # the page's own shift sound switch; left out when off
         out["shiftSound"] = True
     background = page.get("background") or theme.get("background")

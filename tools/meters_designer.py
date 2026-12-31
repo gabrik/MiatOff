@@ -65,7 +65,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if path == "/api/builder/session":
                 self.json_response({"service": "MiatOffDesigner", "protocol": 2, "testLibrary": self.server.test_library,
-                                    "libraryId": self.server.library_id,
+                                    "libraryId": self.server.library_id, "componentFormat": meters_library.COMPONENT_FORMAT,
                                     "token": self.server.handoff_token}, head=head)
             elif path in ("/api/builder/themes", "/api/builder/pages"):
                 self.json_response({"themes": self.server.library.list()}, head=head)

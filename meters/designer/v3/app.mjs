@@ -1,8 +1,13 @@
+import { flashPhase } from "../components/component-flash.mjs";
+import { prepareComponentHandoff } from "./component-handoff.mjs";
 import * as P from "./presentation.mjs";
 import { Inspector } from "./inspector.mjs";
 import { Workspace } from "./workspace.mjs";
 import * as E from "./exports.mjs";
 import { layoutDocument, layoutFilename, createLayoutLink, fetchSharedLayout } from "./layout-share.mjs";
+import { componentLibraryKind, componentType } from "../components/library-format.mjs";
+import { libraryEntries, readLibrary, storageKey } from "../components/component-model.mjs";
+import { maxLibraryBytes } from "../components/prototype-png.mjs";
 import { allPages, addPage, pageFromStarter, pageSnapshot } from "./pages.mjs";
 import {
   builderSnapshot,
@@ -42,6 +47,7 @@ const namespace = testMode
   channel = new BroadcastChannel(namespace + "-changes");
 let designerActive = true,
   modeEpoch = 0;
+let refreshComponentGallery;
 let store,
   recovery = false,
   conflict = false,
@@ -450,7 +456,7 @@ function diagnostics() {
   const sample = sampleCanvas.getContext("2d", { willReadFrequently: true });
   R.drawBackground(sample, bg, store.project.assets, mode);
   for (const w of page().widgets) {
-    if (w.hidden) continue;
+    if (w.hidden || w.type === componentType) continue;
     const m = L.measurement(ctx, w, renderTheme(), sim.state, mode),
       s = m.style;
     let backgrounds = [hex(s.panelColor)],
@@ -644,6 +650,7 @@ function card(host, title, draw, action) {
   host.append(b);
   gallery.push({ canvas: c, draw, visible: false });
   observer.observe(c);
+  return b;
 }
 function createPage(name = null, index = 0) {
   const result = command("Add Custom page", () => {
@@ -654,6 +661,35 @@ function createPage(name = null, index = 0) {
     store.view.selection = [];
   });
   if (result !== undefined) $("new-page-dialog").close();
+}
+const componentDragType = "application/x-miatoff-component";
+function componentWidget(entry) {
+  const { width, height } = entry.artboard,
+    scale = Math.min(1, 400 / width, 240 / height),
+    w = M.widget(componentType);
+  const { name, artboard, props, layers } = entry;
+  return Object.assign(w, {
+    label: name || "Untitled component",
+    labelMode: "custom",
+    labelPosition: "hidden",
+    w: Math.max(8, Math.round(width * scale)),
+    h: Math.max(8, Math.round(height * scale)),
+    componentSource: JSON.stringify({ name, artboard, props, layers }),
+  });
+}
+function importComponentEntries(raw) {
+  const saved = readLibrary();
+  const added = libraryEntries(raw, saved.length);
+  localStorage.setItem(storageKey, JSON.stringify([...saved, ...added]));
+  refreshComponentGallery();
+  $("instrument-search").value = "";
+  $("instrument-category").value = "Custom components";
+  $("instrument-category").onchange();
+  const ready = added.filter((entry) => entry.layers.length).length;
+  const tip = ready
+    ? "Select a component under Add an instrument, or drag it onto the page."
+    : "Add a layer in Components before placing a component on a page.";
+  status(`Imported ${added.length} ${added.length === 1 ? "component" : "components"}. ${tip}`);
 }
 function galleries() {
   for (const name of M.names) {
@@ -745,10 +781,122 @@ function galleries() {
     $("library-empty").hidden = !!visible;
     invalidate();
   };
+  const samples = new Map();
+  const host = $("widget-gallery");
+  let loadedLibrary;
+  function placeComponent(sample, at) {
+    if (recovery || conflict || preview) return;
+    const result = command("Place custom component", () => {
+      const w = { ...sample, id: M.id("widget") };
+      if (at) {
+        w.x = Math.max(0, Math.min(800 - w.w, Math.round(at.x - w.w / 2)));
+        w.y = Math.max(0, Math.min(480 - w.h, Math.round(at.y - w.h / 2)));
+        const blocked = page().widgets.some((other) => !other.hidden && other.role !== "background" && M.intersects(other, w));
+        if (blocked) throw Error("Drop on a free area of the page, or resize the other instruments.");
+      } else if (!L.place(w, page())) throw Error("No free space. Add a page or resize widgets.");
+      page().widgets.push(w);
+      store.view.selection = [w.id];
+      ui.scope = "widget";
+    });
+    if (result) {
+      $("tool-sheet").close();
+      status("Custom gauge added to this page.");
+    }
+  }
+  refreshComponentGallery = () => {
+    let saved, stamp;
+    try {
+      stamp = localStorage.getItem(storageKey);
+      if (stamp === loadedLibrary) return;
+      saved = readLibrary();
+    } catch {
+      return;
+    }
+    loadedLibrary = stamp;
+    if (chosen?.component) {
+      chosen = null;
+      $("instrument-choice").hidden = true;
+    }
+    for (const box of host.querySelectorAll("[data-custom-component]")) {
+      const canvas = box.querySelector("canvas");
+      observer.unobserve(canvas);
+      const i = gallery.findIndex((entry) => entry.canvas === canvas);
+      if (i >= 0) gallery.splice(i, 1);
+      box.remove();
+    }
+    samples.clear();
+    const customCards = document.createDocumentFragment();
+    for (const entry of saved) {
+      if (!entry.layers.length) continue;
+      const key = M.id("catalog"), sample = componentWidget(entry), box = document.createElement("div");
+      samples.set(key, sample);
+      box.className = "library-item";
+      box.dataset.customComponent = "";
+      box.dataset.category = "Custom components";
+      box.dataset.search = `${sample.label} custom components`.toLowerCase();
+      customCards.append(box);
+      const b = card(box, sample.label, (c) => {
+        c.fillStyle = "#101824";
+        c.fillRect(0, 0, 240, 144);
+        const scale = Math.min(224 / sample.w, 128 / sample.h);
+        c.save();
+        c.translate((240 - sample.w * scale) / 2, (144 - sample.h * scale) / 2);
+        c.scale(scale, scale);
+        R.renderWidget(c, Object.assign({}, sample, { x: 0, y: 0 }), null, sim.state);
+        c.restore();
+      }, () => {
+        chosen = { component: sample };
+        $("instrument-choice").hidden = false;
+        $("choice-name").textContent = sample.label;
+        $("variant-choices").replaceChildren();
+        for (const item of host.querySelectorAll("button"))
+          item.setAttribute("aria-pressed", String(item === b));
+        invalidate();
+      });
+      b.draggable = true;
+      b.addEventListener("dragstart", (e) => {
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData(componentDragType, key);
+      });
+    }
+    host.prepend(customCards);
+    filter();
+  };
+  canvas.addEventListener("dragover", (e) => {
+    if (!preview && e.dataTransfer.types.includes(componentDragType)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    }
+  });
+  canvas.addEventListener("drop", (e) => {
+    const sample = samples.get(e.dataTransfer.getData(componentDragType));
+    if (!sample) return;
+    e.preventDefault();
+    placeComponent(sample, point(e));
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key === storageKey && designerActive) refreshComponentGallery();
+  });
+  $("component-library-import").onclick = () => $("component-library-file").click();
+  $("component-library-file").onchange = async () => {
+    const input = $("component-library-file"), file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      if (file.size > maxLibraryBytes) throw Error("Maximum library size is 8 MiB");
+      importComponentEntries(JSON.parse(await file.text()));
+    } catch (error) {
+      status("Component library import failed: " + error.message, true);
+    }
+  };
   $("instrument-search").oninput = filter;
   $("instrument-category").onchange = filter;
   $("add-chosen").onclick = () => {
     if (!chosen) return;
+    if (chosen.component) {
+      placeComponent(chosen.component);
+      return;
+    }
     const before = page().widgets.length;
     add(chosen.type, chosen.variant);
     if (page().widgets.length > before) {
@@ -1166,7 +1314,7 @@ function actions() {
     feedback.textContent = "Sending all Custom pages to MiatOff…";
     buttons.forEach((button) => (button.disabled = true));
     try {
-      const setup = builderSnapshot(store.project);
+      const setup = await prepareComponentHandoff(builderSnapshot(store.project));
       await decodeAssets(setup);
       const result = await sendToBuilder(setup, {
         requireTestLibrary: testMode,
@@ -1365,6 +1513,10 @@ async function importDocument() {
     if (!f) return;
     if (f.size > 8 * 1024 * 1024) throw Error("Maximum export size is 8 MiB");
     const raw = JSON.parse(await f.text());
+    if (raw?.kind === componentLibraryKind) {
+      importComponentEntries(raw);
+      return;
+    }
     let next;
     if (raw.kind === "MetersComponent") {
       next = snapshot(store.project);
@@ -1962,6 +2114,7 @@ function frame(now) {
     {
       mode,
       guides: !preview && $("guides").checked,
+      componentPhase: sim.running ? flashPhase(now) : null,
       selection: preview ? [] : store.view.selection,
       issues: preview ? [] : issues,
     },
@@ -2021,6 +2174,7 @@ function frame(now) {
   }
   if (sim.running) invalidate();
 }
+window.addEventListener("studio-component-preview-ready", invalidate);
 window.addEventListener("studio-assets-ready", () => {
   diagnostics();
   invalidate();
@@ -2213,6 +2367,7 @@ export async function setDesignerActive(active) {
     await flushSave();
   } else {
     lastFrame = 0;
+    refreshComponentGallery();
     invalidate();
     const sharedId = document.body.dataset.online && new URLSearchParams(location.search).get("share");
     if (sharedId) void showSharedLayout(sharedId);

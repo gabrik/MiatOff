@@ -37,7 +37,7 @@ VARIANTS = {
     "bar": ["continuous", "segmented", "dotted"], "gmeter": ["circle", "octagon", "rounded"],
     "shift": ["led", "rectangles"], "warning": ["icon", "text"], "history": ["line", "area"],
     "power": ["curves"], "lap": ["full", "compact"], "session": ["cards"], "clock": ["modern", "classic", "sporty", "minimal", "cyberpunk"], "label": ["text"],
-    "shape": ["rectangle", "rounded", "octagon", "line"],
+    "shape": ["rectangle", "rounded", "octagon", "line"], "component-preview": ["design"],
 }
 UNITS = {
     "speed": ["km/h", "mph"], "rpm": ["rpm"], "gear": [""],
@@ -128,7 +128,7 @@ def require(ok, message):
 
 
 def number(value, low, high, integer=False):
-    return (type(value) in (int, float) and math.isfinite(value) and low <= value <= high
+    return (type(value) in (int, float) and low <= value <= high and math.isfinite(value)
             and (not integer or type(value) is int))
 
 
@@ -229,6 +229,139 @@ def validate_vehicle(v):
     return v
 
 
+COMPONENT_TYPE = "component-preview"
+COMPONENT_FORMAT = 1
+COMPONENT_LAYER_TYPES = ("ellipse", "arc", "rect", "ticks", "text", "image", "line", "sweep")
+COMPONENT_READINGS = (*UNITS, "none", "component")
+COMPONENT_COLORS = ("color", "fillColor", "outlineColor", "borderColor", "markerColor", "markerBorderColor", "trackColor")
+COMPONENT_BOOLEANS = ("fill", "accent", "hidden", "showTickLabels", "markerOutward", "showTrack", "showUnit")
+COMPONENT_ENUMS = {
+    "cap": ("round", "square", "butt"), "markerCap": ("round", "square", "butt"),
+    "tickShape": ("line", "bar", "dot", "point", "trapezoid"),
+    "arcDisplay": ("sweep", "needle", "both", "marker", "sweep-marker"),
+    "needleShape": ("point", "diamond", "bar", "line"),
+    "markerShape": ("bar", "dot", "diamond", "trapezoid", "hairpin", "split"),
+    "tickLayout": ("arc", "line"), "reading": COMPONENT_READINGS,
+    "colorReading": (*COMPONENT_READINGS, "same"),
+}
+COMPONENT_NUMBERS = {
+    "x": (-16384, 16384), "y": (-16384, 16384), "rx": (1, 8192), "ry": (1, 8192),
+    "start": (-360, 360), "end": (-359, 720), "rotation": (-180, 180), "stroke": (.25, 2048),
+    "size": (1, 4096), "stretchX": (1/4096, 4096), "tickStoredRy": (1, 8192),
+    **{k: (0, 4096) for k in ("borderWidth", "corner", "tickCorner", "tickLabelGap", "needleCorner",
+                             "needleTail", "markerCorner", "markerBorderWidth", "segmentGap")},
+    **{k: (.25, 4096) for k in ("tickWidth", "tickHeight", "minorWidth", "minorHeight", "needleLength",
+                               "needleWidth", "markerWidth", "markerHeight", "markerStroke", "zoneWidth")},
+    **{k: (0, 100) for k in ("opacity", "markerOpacity", "sweepOpacity", "bandOpacity", "trackOpacity")},
+    **{k: (5, 100) for k in ("tickTipWidth", "markerTipWidth", "hairpinBendWidth")},
+    "markerOffset": (-4096, 4096), "minorTicks": (0, 6), "segments": (1, 64), "count": (2, 24),
+}
+COMPONENT_OPTIONAL = ("tickStoredRy", "tickLabelGap", "markerBorderWidth", "tickWidth", "tickHeight",
+                      "minorWidth", "minorHeight", "needleLength", "zoneWidth")
+
+
+def validate_component(widget):
+    """Only data from the versioned desktop handoff, with raster artwork and bounded geometry."""
+    require(type(widget.get("componentFormat")) is int and widget["componentFormat"] == COMPONENT_FORMAT,
+            "Open this design in Meters Designer and use Send to MiatOff to prepare its custom gauges")
+    raw = widget.get("componentSource")
+    require(isinstance(raw, str) and len(raw) <= MAX_DOCUMENT, "Invalid component data")
+    try:
+        c = json.loads(raw)
+    except (ValueError, RecursionError) as error:
+        raise ValueError("Invalid component data") from error
+    color = lambda v: isinstance(v, str) and re.fullmatch(r"#[a-fA-F0-9]{6}", v)
+    clean_text = lambda v: text(v, 60) and not re.search(r"[\x00-\x1f\ud800-\udfff\ufffe\uffff]", v)
+    def span(v):
+        return (v is None or isinstance(v, dict) and set(v) == {"min", "max"}
+                and all(number(n, -1000000, 1000000) for n in v.values()) and v["max"] - v["min"] >= .0099)
+    require(isinstance(c, dict) and set(c) == {"name", "artboard", "props", "layers"} and clean_text(c["name"]), "Invalid component")
+    b, props, layers = c["artboard"], c["props"], c["layers"]
+    require(isinstance(b, dict) and set(b) == {"width", "height"} and all(number(n, 32, 4096, True) for n in b.values()), "Invalid component artboard")
+    require(isinstance(props, dict) and set(props) == {"accent", "rpmLimit", "defaultReading", "showReadout"}
+            and color(props["accent"]) and number(props["rpmLimit"], 1000, 20000, True)
+            and props["defaultReading"] in (*UNITS, "none") and type(props["showReadout"]) is bool, "Invalid component properties")
+    require(isinstance(layers, list) and 1 <= len(layers) <= 40, "Use 1–40 layers per component")
+    ids = set()
+    for layer in layers:
+        keys = set(COMPONENT_NUMBERS) | set(COMPONENT_ENUMS) | set(COMPONENT_COLORS) | set(COMPONENT_BOOLEANS)
+        keys.update(("id", "type", "name", "text", "shapeOutline", "tickMarks", "tickLimits", "sweepLimits", "tickStyles", "zones", "flash", "textThresholds"))
+        require(isinstance(layer, dict) and layer.get("type") in COMPONENT_LAYER_TYPES, "Invalid component layer")
+        if layer["type"] == "image":
+            keys.update(("data", "svgPaint"))
+        require(set(layer) == keys and clean_text(layer["name"]) and clean_text(layer["text"]), "Invalid layer fields")
+        key = layer["id"]
+        require(isinstance(key, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", key) and key not in ids, "Invalid layer ID")
+        ids.add(key)
+        require(all(type(layer[k]) is bool for k in COMPONENT_BOOLEANS) and
+                (layer["shapeOutline"] is None or type(layer["shapeOutline"]) is bool), "Invalid layer switches")
+        require(all(layer[k] in allowed for k, allowed in COMPONENT_ENUMS.items()) and
+                (layer["type"] != "sweep" or layer["arcDisplay"] not in ("needle", "both")), "Invalid layer option")
+        require(all(color(layer[k]) or layer[k] is None and k in ("fillColor", "outlineColor", "markerColor", "markerBorderColor")
+                    for k in COMPONENT_COLORS), "Invalid component color")
+        require(all(layer[k] is None and k in COMPONENT_OPTIONAL or number(layer[k], *bounds, k in ("minorTicks", "segments", "count"))
+                    for k, bounds in COMPONENT_NUMBERS.items()) and 1 <= layer["end"] - layer["start"] <= 360, "Invalid layer geometry")
+        require(span(layer["sweepLimits"]) and span(layer["tickLimits"]), "Invalid component range")
+        marks = layer["tickMarks"]
+        require(isinstance(marks, list) and len(marks) <= 24 and
+                all(number(n, -16384, 16384) and (i == 0 or marks[i-1] < n) for i, n in enumerate(marks)), "Invalid tick values")
+        styles = layer["tickStyles"]
+        require(isinstance(styles, dict) and len(styles) <= 192, "Invalid tick styles")
+        for k, style in styles.items():
+            parts = k.split(":")
+            key_ok = k in ("all", "first", "last", "major", "minor") or (
+                len(parts) == 3 and parts[0] in ("major", "minor") and parts[1] in (*UNITS, "none") and
+                len(parts[2]) <= 32 and re.fullmatch(r"-?\d+(?:\.\d+)?(?:e[+-]\d+)?", parts[2]) and math.isfinite(float(parts[2])))
+            require(key_ok and isinstance(style, dict), "Invalid tick style")
+            for prop, val in style.items():
+                if prop in ("color", "borderColor"):
+                    require(color(val), "Invalid tick color")
+                else:
+                    limits = {"borderWidth": (0, 4096), "opacity": (0, 100), "labelGap": (0, 4096),
+                              "labelSize": (1, 4096), "width": (.25, 4096), "height": (.25, 4096),
+                              "tickOffset": (-4096, 4096), "labelOffset": (-4096, 4096)}
+                    require(prop in limits and number(val, *limits[prop]), "Invalid tick appearance")
+        zones = layer["zones"]
+        require(isinstance(zones, list) and len(zones) <= 8 and all(isinstance(z, dict) and set(z) == {"start", "end", "color"}
+                and number(z["start"], -16384, 16384) and number(z["end"], -16384, 16384) and z["start"] < z["end"]
+                and color(z["color"]) for z in zones), "Invalid color bands")
+        thresholds = layer["textThresholds"]
+        require(isinstance(thresholds, list) and len(thresholds) <= 8 and all(isinstance(t, dict) and set(t) == {"value", "color"}
+                and number(t["value"], -1000000, 1000000) and color(t["color"]) for t in thresholds), "Invalid text thresholds")
+        rule = layer["flash"]
+        require(rule is None or isinstance(rule, dict) and set(rule) - {"target"} == {"reading", "threshold", "direction", "rate", "mode", "color"}
+                and rule["reading"] in (*COMPONENT_READINGS, "layer") and rule["direction"] in ("above", "below")
+                and rule["mode"] in ("color", "off") and rule.get("target", "layer") in ("layer", "lit")
+                and type(rule["rate"]) in (int, float) and rule["rate"] in (1, 1.5, 3)
+                and number(rule["threshold"], -1000000, 1000000) and color(rule["color"]), "Invalid flash rule")
+        if layer["type"] == "image":
+            data = layer["data"]
+            prefix = "data:image/png;base64,"
+            require(layer["svgPaint"] == {} and isinstance(data, str) and data.startswith(prefix) and len(data) <= 1500000,
+                    "Custom gauge artwork must be a prepared PNG")
+            image = base64.b64decode(data[len(prefix):], validate=True)
+            width, height = image_size(image)
+            require(image.startswith(b"\x89PNG\r\n\x1a\n") and 0 < width <= 512 and 0 < height <= 512, "Invalid gauge artwork dimensions")
+    return c
+
+
+def definitions_size(doc):
+    """Images count toward the full document limit, not the geometry budget."""
+    out = deepcopy(doc)
+    out["assets"] = {}
+    for theme in out.get("themes", []):
+        for page in theme.get("pages", []):
+            for widget in page.get("widgets", []):
+                if widget.get("type") != COMPONENT_TYPE:
+                    continue
+                c = validate_component(widget)
+                for layer in c["layers"]:
+                    if layer["type"] == "image":
+                        layer["data"] = ""
+                widget["componentSource"] = encode(c).decode("utf-8")
+    return len(encode(out))
+
+
 def validate_setup(doc):
     """Validate the single-theme editor snapshot accepted by the local handoff.
 
@@ -251,7 +384,7 @@ def validate_setup(doc):
             for item in value:
                 walk(item, depth + 1)
     walk(doc)
-    require(len(encode({**doc, "assets": {}})) <= 262144, "Definitions exceed 256 KiB")
+    require(definitions_size(doc) <= 262144, "Definitions exceed 256 KiB")
     themes, assets = doc.get("themes"), doc.get("assets", {})
     require(isinstance(themes, list) and len(themes) == 1, "Send one selected theme at a time")
     require(isinstance(assets, dict) and len(assets) <= 3, "Maximum three images per theme")
@@ -338,6 +471,13 @@ def validate_setup(doc):
         for key in ("background", "dayBackground"):
             if page.get(key) is not None:
                 background(page[key])
+        components = [validate_component(w) for w in widgets if w.get("type") == COMPONENT_TYPE]
+        layers = [layer for c in components for layer in c["layers"]]
+        require(len(components) <= 6 and len(layers) <= 100,
+                "Use at most 6 custom gauges and 100 component layers on each page")
+        artwork = [layer["data"] for layer in layers if layer["type"] == "image"]
+        require(len(artwork) <= 8 and sum(map(len, artwork)) <= 768 * 1024,
+                "Use at most 8 gauge images and 768 KiB of prepared gauge artwork per page")
         for w in widgets:
             unique(w)
             require(w.get("variant") in VARIANTS.get(w.get("type"), []), "Invalid instrument variant")
@@ -502,7 +642,7 @@ def split_pages(project):
     """Flatten all old style containers into independent, portable page snapshots."""
     require(isinstance(project, dict) and project.get("version") == 3 and project.get("kind") == "MetersSetup",
             "Send a version 3 Custom collection")
-    require(len(encode(project)) <= MAX_DOCUMENT and len(encode({**project, "assets": {}})) <= 262144,
+    require(len(encode(project)) <= MAX_DOCUMENT and definitions_size(project) <= 262144,
             "Custom collection exceeds the document limit")
     themes, assets = project.get("themes"), project.get("assets", {})
     require(isinstance(themes, list) and 1 <= len(themes) <= 8 and isinstance(assets, dict) and len(assets) <= 3,

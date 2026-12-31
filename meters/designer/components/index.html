@@ -1,0 +1,270 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MiatOff Component Designer</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="prototype.css" />
+    <script type="module" src="prototype.mjs"></script>
+  </head>
+  <body>
+    <header class="top">
+      <p class="muted">
+        Experimental: save components in this browser or export a library file.
+        Place them on Custom pages, then use the desktop Designer to send those pages to MiatOff.
+      </p>
+      <button id="shortcut-help" aria-keyshortcuts="?">
+        Keyboard shortcuts <kbd>?</kbd>
+      </button>
+    </header>
+    <p id="library-import-feedback" hidden></p>
+    <section class="bar" aria-label="Component actions">
+      <div>
+        <div class="eyebrow">My widgets / Component editor</div>
+        <label class="sr-only" for="component-name">Component name</label
+        ><input id="component-name" maxlength="60" spellcheck="false" />
+      </div>
+      <div class="row">
+        <button id="new">New blank</button
+        ><button id="undo" aria-keyshortcuts="Control+Z Meta+Z" disabled>
+          Undo</button
+        ><button
+          id="redo"
+          aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"
+          disabled
+        >
+          Redo</button
+        ><button id="preview" aria-pressed="false">Preview instance</button
+        ><button id="save" class="primary" aria-keyshortcuts="Control+S Meta+S">
+          Save component
+        </button>
+      </div>
+    </section>
+    <main>
+      <aside class="left" aria-label="Tools and layers" tabindex="0">
+        <section>
+          <h2>Draw</h2>
+          <div class="tools" role="group" aria-label="Drawing tools">
+            <button data-tool="select" aria-pressed="true">
+              <b aria-hidden="true">↖</b>Select
+            </button>
+            <button data-tool="area" aria-pressed="false">
+              <b aria-hidden="true">⬚</b>Box select
+            </button>
+            <button data-tool="ellipse" aria-pressed="false">
+              <b aria-hidden="true">◯</b>Ellipse
+            </button>
+            <button data-tool="arc" aria-pressed="false">
+              <b aria-hidden="true">◔</b>Arc
+            </button>
+            <button data-tool="rect" aria-pressed="false">
+              <b aria-hidden="true">▢</b>Rectangle
+            </button>
+            <button data-tool="ticks" aria-pressed="false">
+              <b aria-hidden="true">≡</b>Ticks
+            </button>
+            <button data-tool="text" aria-pressed="false">
+              <b aria-hidden="true">T</b>Text
+            </button>
+            <button data-tool="line" aria-pressed="false">
+              <b aria-hidden="true">╱</b>Line
+            </button>
+            <button data-tool="sweep" aria-pressed="false">
+              <b aria-hidden="true">▰</b>Linear sweep
+            </button>
+            <button id="upload-image" title="Add PNG or SVG artwork">
+              <b aria-hidden="true">▧</b>Add image
+            </button>
+            <input
+              type="file"
+              id="image-file"
+              accept="image/png,image/svg+xml,.png,.svg"
+              hidden
+            />
+          </div>
+        </section>
+        <section>
+          <div class="layer-heading">
+            <h2>Layers</h2>
+            <button id="select-all" aria-keyshortcuts="Control+A Meta+A">
+              Select all
+            </button>
+          </div>
+          <div
+            id="layers"
+            class="layers"
+            role="group"
+            aria-label="Component layers"
+          ></div>
+          <div class="row layer-actions" aria-label="Layer actions">
+            <button id="raise" aria-label="Raise layer" title="Raise layer">
+              ↑</button
+            ><button id="lower" aria-label="Lower layer" title="Lower layer">
+              ↓</button
+            ><button id="duplicate" aria-keyshortcuts="Control+D Meta+D">
+              Duplicate</button
+            ><button
+              id="delete"
+              aria-label="Delete selected layers"
+              aria-keyshortcuts="Delete Backspace"
+              title="Delete selected layers (Delete or Backspace)"
+            >
+              ×
+            </button>
+          </div>
+        </section>
+        <section>
+          <h2>My library</h2>
+          <div id="library" class="layers" aria-label="Saved components"></div>
+          <div class="row">
+            <button id="import" aria-label="Import component library">
+              Import</button
+            ><button id="export">Export</button
+            ><button id="undo-remove" hidden>Undo removal</button
+            ><input
+              type="file"
+              id="library-file"
+              accept=".json,application/json"
+              hidden
+            />
+          </div>
+        </section>
+      </aside>
+      <section class="center" aria-label="Component canvas">
+        <div class="canvasbar">
+          <span class="eyebrow" id="canvas-label">Component canvas</span>
+          <div
+            id="artboard-size"
+            class="row"
+            role="group"
+            aria-label="Artboard size in pixels"
+          >
+            <label class="artboard-dimension">
+              Width
+              <input
+                id="artboard-width"
+                type="number"
+                min="32"
+                max="4096"
+                step="1"
+              />
+            </label>
+            <span class="muted" aria-hidden="true">×</span>
+            <label class="artboard-dimension">
+              Height
+              <input
+                id="artboard-height"
+                type="number"
+                min="32"
+                max="4096"
+                step="1"
+              />
+            </label>
+            <span class="muted" aria-hidden="true">px</span>
+          </div>
+          <div class="row" role="group" aria-label="Canvas zoom">
+            <button id="zoom-out" aria-label="Zoom out">−</button
+            ><button id="zoom-fit" title="Reset canvas zoom">Fit</button
+            ><button id="zoom-in" aria-label="Zoom in">+</button
+            ><output id="zoom-level" aria-label="Zoom level" class="badge"
+              >100%</output
+            ><button
+              id="guides"
+              aria-pressed="true"
+              title="Snap layers into alignment while dragging"
+            >
+              Guides
+            </button>
+          </div>
+        </div>
+        <div class="stage">
+          <svg
+            id="canvas"
+            viewBox="-15 -15 430 430"
+            tabindex="0"
+            role="img"
+            aria-label="Editable component. Use arrow keys to move selected layers or the inspector to enter exact geometry."
+          ></svg>
+        </div>
+        <p id="tool-hint" class="hint"></p>
+        <div class="sim">
+          <div>
+            <label class="eyebrow" for="sim-reading">Simulate reading</label
+            ><br /><select id="sim-reading"></select>
+          </div>
+          <div class="scrub">
+            <label class="sr-only" for="sim-value">Simulated value</label
+            ><input id="sim-value" type="range" />
+            <div class="scale">
+              <span id="sim-min"></span><span id="sim-max"></span>
+            </div>
+          </div>
+          <output id="sim-output" for="sim-value"></output
+          ><button id="play">Run sweep</button>
+        </div>
+      </section>
+      <aside
+        class="right"
+        aria-label="Selection and component properties"
+        tabindex="0"
+      >
+        <section id="inspector" aria-label="Layer inspector"></section>
+        <section
+          id="binding"
+          class="binding"
+          aria-label="Reading binding"
+        ></section>
+        <section id="properties" aria-label="Component properties"></section>
+      </aside>
+    </main>
+    <footer>
+      <span class="badge">Browser library</span>
+      <p id="status" role="status">
+        Edit the example dial, or choose New blank to start from scratch.
+      </p>
+    </footer>
+    <dialog id="shortcuts" aria-labelledby="shortcuts-title">
+      <header class="row">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <button id="close-shortcuts">Close</button>
+      </header>
+      <dl class="shortcut-list">
+        <dt>Delete selection</dt>
+        <dd><kbd>Delete</kbd> or <kbd>Backspace</kbd></dd>
+        <dt>Move selection 1 px</dt>
+        <dd><kbd>Arrow keys</kbd></dd>
+        <dt>Move selection 10 px</dt>
+        <dd><kbd>Shift</kbd> + <kbd>Arrow keys</kbd></dd>
+        <dt>Select all</dt>
+        <dd><kbd>⌘ / Ctrl</kbd> + <kbd>A</kbd></dd>
+        <dt>Duplicate selection</dt>
+        <dd><kbd>⌘ / Ctrl</kbd> + <kbd>D</kbd></dd>
+        <dt>Hide or show selected layers</dt>
+        <dd><kbd>H</kbd></dd>
+        <dt>Undo</dt>
+        <dd><kbd>⌘ / Ctrl</kbd> + <kbd>Z</kbd></dd>
+        <dt>Redo</dt>
+        <dd><kbd>⌘ / Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></dd>
+        <dt>Save component</dt>
+        <dd><kbd>⌘ / Ctrl</kbd> + <kbd>S</kbd></dd>
+        <dt>Clear selection / leave drawing tool</dt>
+        <dd><kbd>Esc</kbd></dd>
+        <dt>Pan the canvas</dt>
+        <dd><kbd>Space</kbd> + drag, or scroll when zoomed in</dd>
+        <dt>Drag without snapping</dt>
+        <dd><kbd>Alt / Option</kbd> + drag</dd>
+        <dt>Drawing tools</dt>
+        <dd>
+          <kbd>V</kbd> Select, <kbd>M</kbd> Box select, <kbd>E</kbd> Ellipse,
+          <kbd>A</kbd> Arc, <kbd>R</kbd> Rectangle, <kbd>K</kbd> Ticks,
+          <kbd>T</kbd> Text, <kbd>L</kbd> Line, <kbd>S</kbd> Linear sweep
+        </dd>
+        <dt>Open this guide</dt>
+        <dd><kbd>?</kbd></dd>
+      </dl>
+      <p class="muted">Editing shortcuts pause while you type in a field.</p>
+    </dialog>
+  </body>
+</html>

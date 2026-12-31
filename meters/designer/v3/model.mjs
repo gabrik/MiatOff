@@ -1,3 +1,5 @@
+import { componentType } from "../components/library-format.mjs";
+import { placedComponent } from "../components/component-model.mjs";
 import { VEHICLE_MODELS, VEHICLE_ENGINES, VEHICLE_BODIES } from "./presets.mjs";
 import {
   signals,
@@ -139,6 +141,10 @@ export const registry = {
 };
 for (const [type, def] of Object.entries(registry))
   if (!signalTypes.includes(type)) def.supportedSignals = [];
+// The placement type has no built-in gallery sample or car renderer.
+Object.defineProperty(registry, componentType, {
+  value: { ...definition("Custom components", ["design"], [8, 8], []), supportedSignals: [] },
+});
 export const defaultStyle = {
   color: "#65e1c3",
   font: "Arial",
@@ -863,6 +869,7 @@ export function validate(s) {
   };
   const checkWidget = (w) => {
     unique(w);
+    if (w.type === componentType) placedComponent(w.componentSource);
     requireValue(
       registry[w.type]?.variants.includes(w.variant),
       "Invalid widget variant",

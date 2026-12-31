@@ -12,6 +12,24 @@ The editor has one flat **Custom** collection. There is no theme picker or user-
 - Re-sending updates existing page IDs and preserves their include choices. Pages deleted from the editor are removed from the active builder list on the next send; their previous library copies are retained in the database's retired-pages records. The original grouped-library table is retained as well.
 - **Share current page** exports one page and its referenced images as a compatible v3 ThemeDocument wrapper. **Back up entire project** retains every Custom page, components and vehicle settings. Importing older theme files adds their pages to Custom while preserving the receiving vehicle profile. Contact sheets include all Custom pages.
 
+## Experimental Component Designer
+
+Open **Components** to draw an instrument from shapes, arcs, lines, ticks, text, and PNG or static SVG artwork. Set the reading for each live layer and test it with the simulator. Select **Save component** to keep it in this browser. Export the library as a JSON file to move it to another browser.
+
+In Meters, open **Add an instrument → Import component library**. Choose a component from **Custom components**. Drag it onto a free area of the page or select **Add instrument**. Components you saved in this browser are already in the list. Each placement is a separate copy. It uses the page simulator and keeps the units set in Components.
+
+For a 0–240 km/h scale, bind the sweep and ticks to Speed. Enable **Custom sweep range** and **Custom tick range** on their respective layers. Set both ranges to 0–240. The sweep stops at the scale ends. A separate text layer still shows the current reading. Set **Tick label size (px)** on the ticks layer, or select a label to set its own size.
+
+To make a shift light, select the sweep layer and enable **Flash**. Use the sweep's reading or choose another reading. Select **At or above** and enter your shift RPM. Set **Flash color**, or choose **On and off** instead. **Lit sweep only** keeps the track and color bands steady. Rates are limited to 3 flashes per second. Start the simulator to see the flash. Paused and reduced-motion previews stay steady.
+
+**Experimental on-car support.** The desktop handoff and live rendering pass tests in Chromium. The Mazda head unit and its Opera Presto browser remain untested. Test only while parked.
+
+1. Open the desktop Meters Designer. If you started online, download the layout and open it in the desktop Designer.
+2. Select **Send to MiatOff**. Select the pages in **Design your Meters → Your pages** before building the stick.
+3. After a Meters update, open the **CUSTOM** style on the head unit.
+
+The handoff keeps the editable layout unchanged. It converts gauge artwork to PNG at up to 512 pixels per side. Each page supports up to six custom gauges, 100 layers and eight gauge images. The gauge images must fit within 768 KiB after conversion. Gauge readings use the same metric units as the Component Designer. Back up the layout with a file download. Share links still do not support pages with custom gauges.
+
 ## Editing and preview
 
 **Editing detail** defaults to Basic. Its native slider and clickable Basic/Advanced/Expert labels reveal controls without changing the document, saved revision or undo history. Hidden custom settings remain active, with an explicit reveal action. Preferences (detail, panel widths, tabs and open sections) are stored separately and continue for the session if preference storage is unavailable.
