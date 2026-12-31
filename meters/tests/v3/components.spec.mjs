@@ -134,6 +134,71 @@ test("artboard fields fit four digits and retain keyboard editing on narrow scre
   ).toBeLessThanOrEqual(360);
 });
 
+test("sweeps and ticks can share a custom speed scale without capping the readout", async ({
+  page,
+}) => {
+  await page.goto(DESIGNER_URL + "?test=1&mode=components");
+  const frame = editor(page),
+    labels = frame.locator("#canvas [data-tick-label]");
+  async function bindSpeed(name) {
+    await frame
+      .locator("#layers .layer-name")
+      .filter({ hasText: name })
+      .click();
+    await frame.getByLabel("Reading", { exact: true }).selectOption("speed");
+  }
+  async function setNumber(name, value) {
+    const input = frame.getByLabel(name, { exact: true });
+    await input.fill(String(value));
+    await input.press("Tab");
+  }
+  await bindSpeed("Live sweep");
+  await frame.getByLabel("Custom sweep range").check();
+  await setNumber("Sweep minimum", 40);
+  await setNumber("Sweep maximum", 240);
+  await bindSpeed("Scale ticks");
+  await expect(labels.last()).toHaveText("260");
+  await frame.getByLabel("Custom tick range").check();
+  await setNumber("Tick minimum", 40);
+  await setNumber("Tick maximum", 240);
+  await expect(labels.first()).toHaveText("40");
+  await expect(labels.last()).toHaveText("240");
+  await setNumber("Tick label size (px)", 22);
+  await expect(labels.last()).toHaveAttribute("font-size", "22");
+  await bindSpeed("RPM readout");
+  const setSpeed = (value) =>
+    frame.locator("#sim-value").evaluate((input, speed) => {
+      input.value = speed;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+  const live = frame.locator("#canvas [data-sweep-opacity] path").last();
+  await setSpeed(200);
+  const partial = await live.getAttribute("d");
+  await setSpeed(240);
+  const full = await live.getAttribute("d");
+  expect(partial).not.toBe(full);
+  await setSpeed(260);
+  await expect(live).toHaveAttribute("d", full);
+  await expect(
+    frame
+      .locator("#canvas .layer-hit > text")
+      .filter({ hasText: /^260$/ }),
+  ).toBeVisible();
+  await frame.getByRole("button", { name: "Save component" }).click();
+  await page.reload();
+  await frame
+    .getByRole("button", { name: "Touring RPM dial", exact: true })
+    .click();
+  await expect(labels.first()).toHaveText("40");
+  await expect(labels.last()).toHaveText("240");
+  await expect(labels.last()).toHaveAttribute("font-size", "22");
+  await frame
+    .locator("#layers .layer-name")
+    .filter({ hasText: "Live sweep" })
+    .click();
+  await expect(frame.getByLabel("Sweep maximum")).toHaveValue("240");
+});
+
 test("tick labels have independent text sizes and save individual overrides", async ({
   page,
 }) => {
@@ -143,7 +208,7 @@ test("tick labels have independent text sizes and save individual overrides", as
     .locator("#layers .layer-name")
     .filter({ hasText: "Scale ticks" })
     .click();
-  const size = frame.getByLabel("Label text size (px)", { exact: true });
+  const size = frame.getByLabel("Tick label size (px)", { exact: true });
   const labels = frame.locator("#canvas [data-tick-label]"),
     tick = frame.locator("#canvas [data-tick] line").first();
   const length = await tick.getAttribute("y2"),

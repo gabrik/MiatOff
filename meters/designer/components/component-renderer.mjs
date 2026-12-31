@@ -371,11 +371,10 @@ export function createLayerRenderer({
       );
   }
   const sweepRange = (w) =>
-    w.type === "sweep" && w.sweepLimits
-      ? w.sweepLimits
-      : isReading(layerReading(w))
-        ? range(layerReading(w))
-        : { min: 0, max: 100 };
+    w.sweepLimits ??
+    (isReading(layerReading(w))
+      ? range(layerReading(w))
+      : { min: 0, max: 100 });
   function sweepReading(w) {
     const source = layerReading(w),
       input = sweepRange(w),
@@ -502,9 +501,10 @@ export function createLayerRenderer({
   const tickKey = (w, mark) =>
     `${tickKind(mark)}:${layerReading(w)}:${Number(mark.value.toPrecision(12))}`;
   const tickRange = (w) =>
-    isReading(layerReading(w))
+    w.tickLimits ??
+    (isReading(layerReading(w))
       ? range(layerReading(w))
-      : { min: 0, max: w.count };
+      : { min: 0, max: w.count });
   function tickStyle(w, key, color, edge = null, inheritedOnly = false) {
     const kind = key.split(":")[0] === "minor" ? "minor" : "major",
       minor = kind === "minor";

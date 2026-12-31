@@ -116,6 +116,7 @@ const layer = (type, options = {}) => ({
   minorWidth: null,
   minorHeight: null,
   tickMarks: [],
+  tickLimits: null,
   tickStyles: {},
   showTickLabels: true,
   tickLabelGap: null,
@@ -258,6 +259,11 @@ function validFlash(rule) {
     hex(rule.color)
   );
 }
+const validScaleLimits = (limits) =>
+  limits == null ||
+  (inRange(limits.min, -thresholdMax, thresholdMax) &&
+    inRange(limits.max, -thresholdMax, thresholdMax) &&
+    limits.max - limits.min >= 0.0099);
 function deserialize(entry) {
   if (
     typeof entry?.name !== "string" ||
@@ -365,10 +371,8 @@ function deserialize(entry) {
       (w.segments !== undefined &&
         (!Number.isInteger(w.segments) || !inRange(w.segments, 1, 64))) ||
       (w.segmentGap !== undefined && !inRange(w.segmentGap, 0, styleMax)) ||
-      (w.sweepLimits != null &&
-        (!inRange(w.sweepLimits.min, -thresholdMax, thresholdMax) ||
-          !inRange(w.sweepLimits.max, -thresholdMax, thresholdMax) ||
-          w.sweepLimits.max - w.sweepLimits.min < 0.0099)) ||
+      !validScaleLimits(w.sweepLimits) ||
+      !validScaleLimits(w.tickLimits) ||
       (w.showTrack !== undefined && typeof w.showTrack !== "boolean") ||
       (w.trackColor !== undefined && !hex(w.trackColor)) ||
       (w.type === "sweep" &&

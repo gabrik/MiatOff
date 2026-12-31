@@ -1177,6 +1177,41 @@ function markerFields(w, fields) {
     amount("Marker opacity (%)", "markerOpacity", w.markerOpacity, 0, 100),
   );
 }
+function setTickStyle(w, key, prop, v) {
+  if (
+    v !== null &&
+    !w.tickStyles[key] &&
+    Object.keys(w.tickStyles).length >= tickStyleLimit
+  ) {
+    message(
+      `This scale can store ${tickStyleLimit} tick styles. Reset a style first.`,
+    );
+    inspector();
+    return;
+  }
+  change(() => {
+    const next = { ...w.tickStyles[key] };
+    if (v === null) delete next[prop];
+    else next[prop] = v;
+    if (Object.keys(next).length) w.tickStyles[key] = next;
+    else delete w.tickStyles[key];
+  });
+}
+function tickLabelSizeField(w, key, inherited) {
+  return field(
+    "Tick label size (px)",
+    "number",
+    w.tickStyles[key]?.labelSize ?? "",
+    (value) => setTickStyle(w, key, "labelSize", value),
+    {
+      min: textMin,
+      max: textMax,
+      step: 0.25,
+      allowBlank: true,
+      placeholder: `${num(inherited.labelSize)}`,
+    },
+  );
+}
 function tickAppearance(w, host, key) {
   const [kind, , value] = key.split(":"),
     color = w.accent ? effective().accent : w.color;
@@ -1186,26 +1221,7 @@ function tickAppearance(w, host, key) {
   const edge = index === -1 ? null : tickEdge(index, marks.length);
   const style = tickStyle(w, key, color, edge),
     inherited = tickStyle(w, key, color, edge, true);
-  const set = (prop, v) => {
-    if (
-      v !== null &&
-      !w.tickStyles[key] &&
-      Object.keys(w.tickStyles).length >= tickStyleLimit
-    ) {
-      message(
-        `This scale can store ${tickStyleLimit} tick styles. Reset a style first.`,
-      );
-      inspector();
-      return;
-    }
-    change(() => {
-      const next = { ...w.tickStyles[key] };
-      if (v === null) delete next[prop];
-      else next[prop] = v;
-      if (Object.keys(next).length) w.tickStyles[key] = next;
-      else delete w.tickStyles[key];
-    });
-  };
+  const set = (prop, v) => setTickStyle(w, key, prop, v);
   host.append(
     field("Tick color", "color", style.color, (v) => set("color", v)),
     field("Tick border color", "color", style.borderColor, (v) =>
@@ -1270,23 +1286,10 @@ function tickAppearance(w, host, key) {
       },
     );
   host.append(offset("tickOffset", "Tick offset (px)"));
-  if (w.showTickLabels && kind !== "minor")
-    host.append(
-      offset("labelOffset", "Label offset (px)"),
-      field(
-        "Label text size (px)",
-        "number",
-        w.tickStyles[key]?.labelSize ?? "",
-        (v) => set("labelSize", v),
-        {
-          min: textMin,
-          max: textMax,
-          step: 0.25,
-          allowBlank: true,
-          placeholder: `${num(inherited.labelSize)}`,
-        },
-      ),
-    );
+  if (w.showTickLabels && kind !== "minor") {
+    host.append(offset("labelOffset", "Label offset (px)"));
+    if (key !== "all") host.append(tickLabelSizeField(w, key, inherited));
+  }
   const reset = button(
     key === "all"
       ? "Use layer style"
@@ -1397,6 +1400,54 @@ function editSvgPaths(w, host) {
   }
   host.append(section);
 }
+const scaleLimitsKey = (w) =>
+  w.type === "ticks" ? "tickLimits" : sweepLayer(w) ? "sweepLimits" : null;
+const layerScaleRange = (w) =>
+  w.type === "ticks" ? tickRange(w) : sweepRange(w);
+function scaleFields(w, host, set) {
+  const key = scaleLimitsKey(w);
+  if (!key) return;
+  const ticks = w.type === "ticks",
+    name = ticks ? "Tick" : "Sweep";
+  const { min, max } = layerScaleRange(w);
+  host.append(
+    field(
+      `Custom ${name.toLowerCase()} range`,
+      "checkbox",
+      w[key] != null,
+      (enabled) => set(key, enabled ? { min, max } : null),
+    ),
+  );
+  if (w[key])
+    host.append(
+      field(
+        `${name} minimum`,
+        "number",
+        min,
+        (v) => set(key, { min: v, max }),
+        { min: -thresholdMax, max: num(max - 0.01), step: 0.01 },
+      ),
+      field(
+        `${name} maximum`,
+        "number",
+        max,
+        (v) => set(key, { min, max: v }),
+        { min: num(min + 0.01), max: thresholdMax, step: 0.01 },
+      ),
+    );
+  if (ticks) {
+    host.append(
+      field("Show scale labels", "checkbox", w.showTickLabels, (v) =>
+        set("showTickLabels", v),
+      ),
+    );
+    if (w.showTickLabels)
+      host.append(
+        tickLabelSizeField(w, "all", tickStyle(w, "all", w.color, null, true)),
+      );
+  }
+}
+
 function flashFields(w, host) {
   const details = document.createElement("details"),
     fields = document.createElement("div"),
@@ -1612,7 +1663,6 @@ function inspector() {
     );
   } else {
     ins.append(uiText("h2", "Selected layer"));
-    flashFields(w, ins);
     const fields = document.createElement("div");
     fields.className = "fields";
     ins.append(fields);
@@ -1622,6 +1672,8 @@ function inspector() {
       });
     const amount = (name, key, min, max, step = 1) =>
       field(name, "number", w[key], (v) => set(key, v), { min, max, step });
+    scaleFields(w, fields, set);
+    flashFields(w, fields);
     fields.append(
       field("Layer name", "text", w.name, (v) => set("name", v || "Layer")),
       field("Show layer", "checkbox", !w.hidden, (v) => set("hidden", !v)),
@@ -1854,9 +1906,6 @@ function inspector() {
           { max: 300, placeholder: "Auto, or e.g. 50, 100, 130" },
         ),
         amount("Minor ticks per gap", "minorTicks", 0, 6),
-        field("Show scale labels", "checkbox", w.showTickLabels, (v) =>
-          set("showTickLabels", v),
-        ),
       );
       if (w.minorTicks > 0)
         fields.append(
@@ -1936,36 +1985,6 @@ function inspector() {
           fields.append(
             amount("Segment gap (px)", "segmentGap", 0, styleMax, 0.25),
           );
-        fields.append(
-          field(
-            "Custom sweep range",
-            "checkbox",
-            w.sweepLimits != null,
-            (v) => {
-              const { min, max } = sweepRange(w);
-              set("sweepLimits", v ? { min, max } : null);
-            },
-          ),
-        );
-        if (w.sweepLimits) {
-          const { min, max } = w.sweepLimits;
-          fields.append(
-            field(
-              "Sweep minimum",
-              "number",
-              min,
-              (v) => set("sweepLimits", { min: v, max }),
-              { min: -thresholdMax, max: num(max - 0.01), step: 0.01 },
-            ),
-            field(
-              "Sweep maximum",
-              "number",
-              max,
-              (v) => set("sweepLimits", { min, max: v }),
-              { min: num(min + 0.01), max: thresholdMax, step: 0.01 },
-            ),
-          );
-        }
       }
       if (linear || sweepDisplays.has(w.arcDisplay))
         fields.append(
@@ -2032,9 +2051,10 @@ function inspector() {
           ticks: "Scale binding",
         }[w.type],
         source = layerReading(w);
+      const limits = scaleLimitsKey(w);
       const selectedRange = isReading(source)
-        ? w.type === "sweep"
-          ? sweepRange(w)
+        ? limits
+          ? layerScaleRange(w)
           : range(source)
         : null;
       const span = selectedRange
@@ -2059,8 +2079,8 @@ function inspector() {
           (v) => {
             followReading(v);
             change(() => {
-              if (w.type === "sweep" && resolveReading(v) !== layerReading(w))
-                w.sweepLimits = null;
+              if (limits && resolveReading(v) !== layerReading(w))
+                w[limits] = null;
               w.reading = v;
             });
           },
