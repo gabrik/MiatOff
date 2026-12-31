@@ -95,6 +95,45 @@ test("Components exports and imports library files without uploading", async ({
   expect(writes).toEqual([]);
 });
 
+test("artboard fields fit four digits and retain keyboard editing on narrow screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto(DESIGNER_URL + "?test=1&mode=components");
+  const frame = editor(page);
+  const width = frame.getByRole("spinbutton", { name: "Width", exact: true });
+  const height = frame.getByRole("spinbutton", { name: "Height", exact: true });
+  for (const field of [width, height]) {
+    await field.fill("4096");
+    await field.press("Tab");
+    await expect(field).toHaveValue("4096");
+    await expect(field).toHaveCSS("appearance", "textfield");
+    expect(
+      await field.evaluate((input) => {
+        const style = getComputedStyle(input);
+        const c = document.createElement("canvas").getContext("2d");
+        c.font = `${style.fontSize} ${style.fontFamily}`;
+        return (
+          input.clientWidth -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight) -
+          c.measureText(input.value).width
+        );
+      }),
+    ).toBeGreaterThan(0);
+  }
+  await height.press("ArrowDown");
+  await height.press("Tab");
+  await expect(height).toHaveValue("4095");
+  await expect(frame.locator("#canvas > rect").first()).toHaveAttribute(
+    "height",
+    "4095",
+  );
+  expect(
+    await frame.locator(".canvasbar").evaluate((bar) => bar.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+});
+
 test("tick labels have independent text sizes and save individual overrides", async ({
   page,
 }) => {

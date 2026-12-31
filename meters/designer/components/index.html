@@ -140,24 +140,30 @@
             id="artboard-size"
             class="row"
             role="group"
-            aria-label="Artboard size"
+            aria-label="Artboard size in pixels"
           >
-            <label for="artboard-width">Width</label
-            ><input
-              id="artboard-width"
-              type="number"
-              min="32"
-              max="4096"
-              step="1"
-            /><span aria-hidden="true">×</span
-            ><label for="artboard-height">Height</label
-            ><input
-              id="artboard-height"
-              type="number"
-              min="32"
-              max="4096"
-              step="1"
-            /><span class="muted">px</span>
+            <label class="artboard-dimension">
+              Width
+              <input
+                id="artboard-width"
+                type="number"
+                min="32"
+                max="4096"
+                step="1"
+              />
+            </label>
+            <span class="muted" aria-hidden="true">×</span>
+            <label class="artboard-dimension">
+              Height
+              <input
+                id="artboard-height"
+                type="number"
+                min="32"
+                max="4096"
+                step="1"
+              />
+            </label>
+            <span class="muted" aria-hidden="true">px</span>
           </div>
           <div class="row" role="group" aria-label="Canvas zoom">
             <button id="zoom-out" aria-label="Zoom out">−</button
