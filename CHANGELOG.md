@@ -9,8 +9,9 @@ tested on the MX-5; it never looks at the model, only at the firmware and the fi
 ## Unreleased
 
 - **Experimental Component Designer:** draw and save layered instruments with simulated readings. Import a component
-  library under **Add an instrument** and place its designs on Custom pages. Pages with these components are for
-  browser preview only. They cannot be sent to the USB builder. Layers can flash at a reading threshold in simulation.
+  library under **Add an instrument** and place its designs on Custom pages. The desktop Designer can send these pages
+  to the USB builder. Custom gauges bind to live readings and can flash at reading thresholds. **Not tested in a car:**
+  Opera Presto rendering, artwork decoding and performance on the Mazda head unit still need a parked test.
 
 - **Commander knob on the US firmware (`cmu150_NA`, [#62](https://github.com/CeyssensHelder/MiatOff/issues/62)):** the check and install prompts answer to the knob there too, with the EU mapping. A touch-free check stick on a 2017 Mazda3 (US) reported the same stock `jci-dialog` and `Virtual Keyboard` as the EU unit. **Not tested in a car:** the knob mapping itself has not been tried on a US unit.
 

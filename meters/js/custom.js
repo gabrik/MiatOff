@@ -415,6 +415,8 @@
             o.powerBounds = { min: 0, max: toUnit(w.powerMax, 'power', displayUnit('power', vehicle)), unit: displayUnit('power', vehicle) };
             o.torqueBounds = { min: 0, max: toUnit(w.torqueMax, 'torque', displayUnit('torque', vehicle)), unit: displayUnit('torque', vehicle) };
         }
+        if (w.type === 'component-preview' && w.componentFormat === 1 && w.component && W.MeterComponentRuntime)
+            o.component = W.MeterComponentRuntime.prepare(w.component, o.outer);
         // Label and shape instruments never change with the data.
         o.isStatic = w.type === 'label' || w.type === 'shape';
         return o;
@@ -1062,6 +1064,7 @@
     // A short text that changes exactly when the instrument would look different.
     function signature(o, state, res) {
         var w = o.w, t = w.type, base = res.color + '|' + res.textColor + '|' + res.value, rd = o.radial, count, fraction, sum, list, i;
+        if (t === 'component-preview') return o.component ? o.component.update(state) : 0;
         if (t === 'radial') {
             return base + '|' + (w.variant === 'segmented' ? Math.ceil(res.ratio * w.segments) : Math.round(res.ratio * rd.radius * rd.sweep)) +
                 '|' + (res.peak === null ? '' : Math.round(res.peak * rd.radius * rd.sweep));
@@ -1095,6 +1098,10 @@
     function drawWidget(c, o, state, phase, res) {
         var w = o.w, s = o.s, doStatic = phase !== 'dynamic', doDyn = phase !== 'static', guarded = doStatic || o.needsClip;
         if (w.hidden) return;
+        if (w.type === 'component-preview') {
+            if (doDyn && o.component) o.component.draw(c);
+            return;
+        }
         if (guarded) {
             c.save();
             c.beginPath();
@@ -1388,6 +1395,9 @@
                 page.flashing = flashing;
             },
             animating: function () {
+                var i;
+                for (i = 0; i < list.length; i++)
+                    if (list[i].component && list[i].component.animating()) return true;
                 return page.flashing || hasSeconds || (hasLap && !!(page.api && page.api.sess.lapStart)) ||
                     (hasWatch && !!page.watchRunning && page.watchRunning());
             }

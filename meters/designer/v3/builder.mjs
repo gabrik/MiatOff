@@ -5,8 +5,6 @@ import { clone } from "./model.mjs";
 import { allPages } from "./pages.mjs";
 
 export function builderSnapshot(project) {
-  if (hasPlacedComponents(project))
-    throw Error("Remove custom components from the pages before sending. These components are for browser preview only.");
   const snapshot = clone(
     setupDocument({
       ...project,
@@ -87,6 +85,8 @@ export async function sendToBuilder(
   { requireTestLibrary = false, confirmRemoval = async () => false } = {},
 ) {
   const connection = await connect(requireTestLibrary);
+  if (connection.componentFormat !== 1 && Array.isArray(setup.themes) && hasPlacedComponents(setup))
+    throw Error("Update the MiatOff desktop builder to send pages with custom gauges.");
   const post = (path, extra = {}) =>
     fetch(path, {
       method: "POST",

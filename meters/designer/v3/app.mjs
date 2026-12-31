@@ -1,4 +1,5 @@
 import { flashPhase } from "../components/component-flash.mjs";
+import { prepareComponentHandoff } from "./component-handoff.mjs";
 import * as P from "./presentation.mjs";
 import { Inspector } from "./inspector.mjs";
 import { Workspace } from "./workspace.mjs";
@@ -799,7 +800,7 @@ function galleries() {
     });
     if (result) {
       $("tool-sheet").close();
-      status("Custom component added for browser preview. It cannot go on a USB stick.");
+      status("Custom gauge added to this page.");
     }
   }
   refreshComponentGallery = () => {
@@ -1313,7 +1314,7 @@ function actions() {
     feedback.textContent = "Sending all Custom pages to MiatOff…";
     buttons.forEach((button) => (button.disabled = true));
     try {
-      const setup = builderSnapshot(store.project);
+      const setup = await prepareComponentHandoff(builderSnapshot(store.project));
       await decodeAssets(setup);
       const result = await sendToBuilder(setup, {
         requireTestLibrary: testMode,

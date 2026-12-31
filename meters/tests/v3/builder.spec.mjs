@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { DESIGNER_URL } from "./config.mjs";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { metersRoot, serveMeters } from "./car-fixture.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -169,6 +170,117 @@ test.describe("local builder handoff with a temporary library", () => {
     ).themes.find((row) => row.id === rows[0].id);
     expect(updated.name).toBe("Updated custom page");
     expect(updated.selected).toBe(0);
+  });
+
+  test("sends editable gauges without changing the draft and draws their live readings from the USB payload", async ({ page }) => {
+    await open(page);
+    const before = await page.evaluate(async () => {
+      const { blank, layer } = await import("./components/component-model.mjs");
+      const { readSvgDataURL, svgPrefix } = await import("./components/prototype-svg.mjs");
+      const { widget } = await import("./v3/model.mjs");
+      const art = readSvgDataURL(svgPrefix + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><path d="M0 0H20V20H0Z" fill="#aa0000"/></svg>'));
+      const design = blank();
+      design.artboard = { width: 200, height: 120 };
+      design.layers = [
+        layer("sweep", { x: 100, y: 50, rx: 80, ry: 10, reading: "coolant", color: "#00ff00", trackColor: "#333333", sweepLimits: { min: 0, max: 200 } }),
+        layer("text", { x: 100, y: 80, reading: "coolant", showUnit: true }),
+        layer("image", { x: 30, y: 20, rx: 10, ry: 10, data: art.data, svgPaint: { 0: { fill: "#33ccff" } } }),
+      ];
+      __studio.command("Add test gauge", (project) => {
+        const p = project.themes[0].pages[0];
+        p.name = "Coolant test";
+        p.widgets = [Object.assign(widget("component-preview"), {
+          x: 20, y: 20, w: 200, h: 120, label: "Coolant gauge", labelMode: "custom", componentSource: JSON.stringify(design),
+        })];
+        p.groups = [];
+        p.overlaps = [];
+        project.themes[0].pages = [p];
+      });
+      return JSON.stringify(__studio.store.project);
+    });
+    expect(JSON.parse(before).themes[0].pages[0].name, await page.locator("#status").innerText()).toBe("Coolant test");
+    await send(page);
+    expect(await page.evaluate(() => JSON.stringify(__studio.store.project))).toBe(before);
+    const rejected = await page.evaluate(async () => {
+      const { builderSnapshot } = await import("./v3/builder.mjs");
+      const { prepareComponentHandoff } = await import("./v3/component-handoff.mjs");
+      const session = await (await fetch("/api/builder/session")).json();
+      const setup = await prepareComponentHandoff(builderSnapshot(__studio.store.project));
+      const widget = setup.themes[0].pages[0].widgets[0];
+      const source = widget.componentSource;
+      const results = [];
+      for (const change of [
+        (widget) => { widget.componentFormat = 20; },
+        (_, data) => { data.layers[2].data = "data:image/svg+xml,not-an-image"; },
+        (_, data) => { data.layers[0].segments = 65; },
+      ]) {
+        widget.componentFormat = 1;
+        const data = JSON.parse(source);
+        change(widget, data);
+        widget.componentSource = JSON.stringify(data);
+        const response = await fetch("/api/builder/pages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-MiatOff-Token": session.token },
+          body: JSON.stringify(setup),
+        });
+        results.push(response.status);
+      }
+      return results;
+    });
+    expect(rejected).toEqual([422, 422, 422]);
+    const result = spawnSync(process.env.PYTHON || "python", ["-c", `
+import hashlib, sys
+sys.path[:0] = ['tools', 'aa-touch-stick']
+from meters_library import PageLibrary
+from build_stick import payload
+library = PageLibrary(sys.argv[1])
+keys = [page['id'] for page in library.list() if page['name'].lower() == 'coolant test']
+assert len(keys) == 1, library.list()
+library.select(keys)
+files = payload(library.selection())
+key = 'app/meters/js/custom-pages.js'
+content = files['miatoff-app/' + key]
+assert f'{hashlib.sha256(content).hexdigest()}  {key}\\n'.encode() in files['miatoff-app/MANIFEST']
+sys.stdout.buffer.write(content)
+`, database], { cwd: root, encoding: "utf8" });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("data:image/png;base64,");
+    expect(result.stdout).not.toContain("data:image/svg+xml");
+    expect(result.stdout).not.toContain("componentSource");
+
+    const custom = await readFile(join(metersRoot, "js/custom.js"), "utf8");
+    const served = await serveMeters({
+      "/js/custom-pages.js": result.stdout,
+      "/js/custom.js": custom + `\n;(function() {
+        var base = window.MeterSets.custom;
+        window.MeterSets.custom = function(A) {
+          var pages = base(A); window.testCustom = { pages: pages, A: A }; return pages;
+        };
+      }());`,
+    });
+    try {
+      await page.setViewportSize({ width: 800, height: 480 });
+      await page.goto(`${served.url}/index.html?src=poll:/no-data.json&set=custom&page=0`);
+      const read = (value) => page.evaluate((value) => {
+        const { A, pages } = window.testCustom;
+        const canvas = document.createElement("canvas");
+        canvas.width = 800;
+        canvas.height = 480;
+        const c = canvas.getContext("2d");
+        const readings = { rpm: 2500, speed: 30, coolant: value };
+        Object.assign(window.MeterData.target, readings);
+        Object.assign(A.v, readings);
+        window.MeterData.lastData = Date.now();
+        pages[0].draw(c, Date.now());
+        const pixel = (x, y) => [...c.getImageData(x, y, 1, 1).data];
+        return { gauge: pixel(160, 70), art: pixel(50, 40) };
+      }, value);
+      await expect.poll(() => read(40)).toEqual({ gauge: [51, 51, 51, 255], art: [51, 204, 255, 255] });
+      await expect.poll(() => read(170)).toEqual({ gauge: [0, 255, 0, 255], art: [51, 204, 255, 255] });
+      await expect.poll(() => read(null)).toEqual({ gauge: [51, 51, 51, 255], art: [51, 204, 255, 255] });
+    } finally {
+      await served.close();
+    }
   });
 
   test("phone handoff, image round trip and read-only multi-page preview", async ({

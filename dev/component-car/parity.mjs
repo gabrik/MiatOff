@@ -30,7 +30,7 @@ try {
     const { blank, layer } = await import("./component-model.mjs");
     const { drawComponent } = await import("./component-renderer.mjs");
     const { defaultFlash } = await import("./component-flash.mjs");
-    const trial = window.ComponentGeometryTrial;
+    const trial = window.MeterComponentGeometry;
     const cases = [
       {
         name: "240 km/h cluster",

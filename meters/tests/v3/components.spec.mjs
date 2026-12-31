@@ -32,7 +32,7 @@ test("Components preserves canvas edits while switching Studio modes", async ({
   await expect(
     frame.getByRole("button", { name: "Save component" }),
   ).toBeVisible();
-  await expect(frame.getByText(/cannot go on USB\s+sticks/)).toBeVisible();
+  await expect(frame.getByText(/use the desktop Designer to send/)).toBeVisible();
   await expect(page.locator("#send-builder")).toBeHidden();
   await nameComponent(frame, "Unfinished coolant gauge");
   await frame.getByRole("button", { name: "Run sweep" }).click();
@@ -270,7 +270,7 @@ test("tick labels have independent text sizes and save individual overrides", as
   await expect(labels.last()).toHaveAttribute("font-size", "23");
 });
 
-test("imported components stay in Meters, render on the page, and cannot be sent to USB", async ({
+test("imported components stay in Meters and render on the page; old builders cannot accept them", async ({
   page,
 }) => {
   const errors = [];
@@ -391,12 +391,15 @@ test("imported components stay in Meters, render on the page, and cannot be sent
   ).toBe(true);
   await page.evaluate(() => __studio.flush());
   const requests = [];
+  await page.route("**/api/builder/session", (route) => route.fulfill({
+    json: { service: "MiatOffDesigner", protocol: 2, testLibrary: true, token: "old-builder" },
+  }));
   page.on("request", (r) => {
-    if (r.url().includes("/api/builder/")) requests.push(r.url());
+    if (r.url().includes("/api/builder/") && r.method() === "POST") requests.push(r.url());
   });
   await page.locator("#send-builder").click();
   await expect(page.locator("#builder-feedback")).toContainText(
-    "browser preview only",
+    "Update the MiatOff desktop builder",
   );
   expect(requests).toEqual([]);
   const shareError = await page.evaluate(async () => {

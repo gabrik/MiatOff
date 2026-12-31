@@ -380,7 +380,8 @@ export function createLayerRenderer({
       input = sweepRange(w),
       at = (value) =>
         limit((value - input.min) / (input.max - input.min), 0, 1);
-    return { at, value: isReading(source) ? at(valueOf(source)) : 1 };
+    const raw = readingValue(source);
+    return { at, value: isReading(source) ? (Number.isFinite(raw) ? at(raw) : 0) : 1 };
   }
   function lineStroke(g, w, from, to, color, width, cap, attrs = {}) {
     outlineStroke(
@@ -554,7 +555,8 @@ export function createLayerRenderer({
   function textFill(w, fallback) {
     const source = colorSource(w);
     if (!isReading(source)) return fallback;
-    const value = valueOf(source);
+    const value = readingValue(source);
+    if (!Number.isFinite(value)) return fallback;
     let best = -Infinity,
       fill = fallback;
     for (const rule of w.textThresholds)
@@ -758,7 +760,8 @@ export function createLayerRenderer({
       if (needleDisplays.has(w.arcDisplay)) needle(g, w, color, angle);
       if (markerDisplays.has(w.arcDisplay)) arcMarker(g, w, color, angle);
     }
-    if (w.type === "text")
+    if (w.type === "text") {
+      const value = readingValue(source);
       element(
         "text",
         {
@@ -771,8 +774,9 @@ export function createLayerRenderer({
           "text-anchor": "middle",
         },
         g,
-        live ? readingFormat(source, valueOf(source), w.showUnit) : w.text,
+        live ? (Number.isFinite(value) ? readingFormat(source, value, w.showUnit) : "—") : w.text,
       );
+    }
     if (w.type === "ticks") {
       const marks = marksFor(w, tickRange(w)),
         spaced = [];
@@ -1010,10 +1014,6 @@ export function drawComponent(
         isReading(resolveComponentReading(props, w.reading)) &&
         !props.showReadout
       ),
-    valueOf: (key) => {
-      const { min, max } = range(key);
-      return limit(values[key] ?? min, min, max);
-    },
   });
   const root = element("svg", {
     width,

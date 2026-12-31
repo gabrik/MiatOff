@@ -22,7 +22,13 @@ For a 0–240 km/h scale, bind the sweep and ticks to Speed. Enable **Custom swe
 
 To make a shift light, select the sweep layer and enable **Flash**. Use the sweep's reading or choose another reading. Select **At or above** and enter your shift RPM. Set **Flash color**, or choose **On and off** instead. **Lit sweep only** keeps the track and color bands steady. Rates are limited to 3 flashes per second. Start the simulator to see the flash. Paused and reduced-motion previews stay steady.
 
-**Browser preview only.** You can back up pages with these components as Designer files or export a PNG. To send the project to the USB builder, first remove any placed custom components. The car does not yet support these components. Use a layout download instead of a share link for these pages.
+**Experimental on-car support.** The desktop handoff and live rendering pass tests in Chromium. The Mazda head unit and its Opera Presto browser remain untested. Test only while parked.
+
+1. Open the desktop Meters Designer. If you started online, download the layout and open it in the desktop Designer.
+2. Select **Send to MiatOff**. Select the pages in **Design your Meters → Your pages** before building the stick.
+3. After a Meters update, open the **CUSTOM** style on the head unit.
+
+The handoff keeps the editable layout unchanged. It converts gauge artwork to PNG at up to 512 pixels per side. Each page supports up to six custom gauges, 100 layers and eight gauge images. The gauge images must fit within 768 KiB after conversion. Gauge readings use the same metric units as the Component Designer. Back up the layout with a file download. Share links still do not support pages with custom gauges.
 
 ## Editing and preview
 
