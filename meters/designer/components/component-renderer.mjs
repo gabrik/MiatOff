@@ -626,8 +626,12 @@ export function createLayerRenderer({
     paintLayer(w, g);
     if (w.flash) {
       const key = resolveReading(flashReading(w));
-      if (isReading(key))
-        paintFlash(g, w, flashPaint(w.flash, readingValue(key), phase()));
+      const target =
+        w.flash.target === "lit" && ["arc", "sweep"].includes(w.type)
+          ? g.querySelector("[data-sweep-opacity]")
+          : g;
+      if (target && isReading(key))
+        paintFlash(target, w, flashPaint(w.flash, readingValue(key), phase()));
     }
   }
   function paintLayer(w, g) {

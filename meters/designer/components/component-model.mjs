@@ -254,6 +254,7 @@ function validFlash(rule) {
     ["above", "below"].includes(rule.direction) &&
     flashRates.includes(rule.rate) &&
     ["color", "off"].includes(rule.mode) &&
+    (rule.target === undefined || ["layer", "lit"].includes(rule.target)) &&
     hex(rule.color)
   );
 }
@@ -421,8 +422,10 @@ function deserialize(entry) {
     for (const key of Object.keys(out))
       if (key !== "id" && Object.hasOwn(w, key)) out[key] = w[key];
     if (w.flash) {
-      const { reading, direction, threshold, rate, mode, color } = w.flash;
+      const { reading, direction, threshold, rate, mode, color, target } =
+        w.flash;
       out.flash = { reading, direction, threshold, rate, mode, color };
+      if (target !== undefined) out.flash.target = target;
     }
     if (w.type === "image") {
       if (typeof w.data === "string" && w.data.startsWith(svgPrefix))

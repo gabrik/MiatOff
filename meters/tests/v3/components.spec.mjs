@@ -369,6 +369,55 @@ test("Add image accepts SVG layer labels and legacy Illustrator export settings"
   await expect(img).toHaveCount(1);
 });
 
+test("a linear sweep can flash without changing its track or color bands", async ({
+  page,
+}) => {
+  await page.goto(DESIGNER_URL + "?test=1&mode=components");
+  const layers = await editor(page)
+    .locator("#canvas")
+    .evaluate(async () => {
+      const { blank, layer, deserialize } = await import(
+        "./component-model.mjs"
+      );
+      const { drawComponent } = await import("./component-renderer.mjs");
+      const component = deserialize({
+        ...blank(),
+        layers: [
+          layer("sweep", {
+            segments: 8,
+            trackColor: "#202020",
+            color: "#44aa88",
+            zones: [{ start: 5000, end: 8000, color: "#ffaa00" }],
+            flash: {
+              target: "lit",
+              reading: "layer",
+              threshold: 6500,
+              direction: "above",
+              mode: "color",
+              rate: 3,
+              color: "#aa3344",
+            },
+          }),
+        ],
+      });
+      const paint = (phase) => {
+        const svg = drawComponent(component, { rpm: 7000 }, 400, 400, phase);
+        return ["lit", "track", "zone"].map((key) =>
+          svg
+            .querySelector(
+              key === "zone" ? "[data-zone]" : `[data-sweep-${key}]`,
+            )
+            .getAttribute("fill"),
+        );
+      };
+      return [paint(0), paint(1)];
+    });
+  expect(layers).toEqual([
+    ["#aa3344", "#202020", "#ffaa00"],
+    ["#44aa88", "#202020", "#ffaa00"],
+  ]);
+});
+
 test("layer flash follows its threshold, survives export, and respects reduced motion", async ({
   page,
 }) => {
@@ -378,22 +427,27 @@ test("layer flash follows its threshold, survives export, and respects reduced m
     .locator("#layers .layer-name")
     .filter({ hasText: "Live sweep" })
     .click();
-  await frame
-    .locator("#inspector summary")
-    .filter({ hasText: /^Flash$/ })
-    .click();
   await frame.getByLabel("Enable flash", { exact: true }).check();
-  const alarm = frame.locator("#canvas .layer-hit[data-flash-paint]");
+  await expect(frame.getByLabel("Flash target")).toHaveValue("lit");
+  await expect(frame.getByLabel("Flash reading")).toHaveValue("layer");
+  const threshold = frame.getByLabel("Flash threshold");
+  await threshold.fill("6900");
+  await threshold.press("Tab");
+  await frame.getByLabel("Flash color", { exact: true }).evaluate((el) => {
+    el.value = "#fd6622";
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const alarm = frame.locator("#canvas [data-sweep-opacity][data-flash-paint]");
   const rpm = frame.locator("#sim-value");
   const setRpm = (value) =>
     rpm.evaluate((el, value) => {
       el.value = value;
       el.dispatchEvent(new Event("input", { bubbles: true }));
     }, value);
-  await setRpm(6499);
+  await setRpm(6899);
   await expect(alarm).toHaveCount(0);
-  await setRpm(6500);
-  await expect(alarm).toHaveAttribute("data-flash-paint", "#ff5b50");
+  await setRpm(6900);
+  await expect(alarm).toHaveAttribute("data-flash-paint", "#fd6622");
   await frame.locator("#sim-reading").selectOption("coolant");
   await frame.getByRole("button", { name: "Run sweep" }).click();
   const phases = await frame.locator("#canvas").evaluate(async (canvas) => {
@@ -408,9 +462,9 @@ test("layer flash follows its threshold, survives export, and respects reduced m
     }
     return [...seen];
   });
-  expect(phases.sort()).toEqual(["#ff5b50", "normal"]);
+  expect(phases.sort()).toEqual(["#fd6622", "normal"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(alarm).toHaveAttribute("data-flash-paint", "#ff5b50");
+  await expect(alarm).toHaveAttribute("data-flash-paint", "#fd6622");
   await frame.getByRole("button", { name: "Stop sweep" }).click();
   await frame.getByRole("button", { name: "Save component" }).click();
   const downloaded = page.waitForEvent("download");
@@ -421,12 +475,13 @@ test("layer flash follows its threshold, survives export, and respects reduced m
     file.components[0].layers.find((layer) => layer.name === "Live sweep")
       .flash,
   ).toEqual({
-    reading: "rpm",
+    reading: "layer",
     direction: "above",
-    threshold: 6500,
+    threshold: 6900,
     rate: 3,
     mode: "color",
-    color: "#ff5b50",
+    color: "#fd6622",
+    target: "lit",
   });
   await frame.locator("#library-file").setInputFiles({
     name: "flash-library.json",
@@ -464,6 +519,7 @@ test("layer flash follows its threshold, survives export, and respects reduced m
       fillColor: "#33aa88",
       color: "#33aa88",
       reading: "none",
+      flash: { ...sweep.flash, reading: "rpm", target: "layer" },
       accent: false,
     },
   ];
@@ -510,7 +566,7 @@ test("layer flash follows its threshold, survives export, and respects reduced m
       const end = performance.now() + 1200;
       while (
         performance.now() < end &&
-        !(result.has("51,170,136") && result.has("255,91,80"))
+        !(result.has("51,170,136") && result.has("253,102,34"))
       ) {
         result.add(
           [...ctx.getImageData(w.x + w.w / 2, w.y + w.h / 2, 1, 1).data]
@@ -521,5 +577,5 @@ test("layer flash follows its threshold, survives export, and respects reduced m
       }
       return [...result];
     }, light.name);
-  expect(colors).toEqual(expect.arrayContaining(["51,170,136", "255,91,80"]));
+  expect(colors).toEqual(expect.arrayContaining(["51,170,136", "253,102,34"]));
 });

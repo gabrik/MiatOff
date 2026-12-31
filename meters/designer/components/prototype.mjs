@@ -1399,15 +1399,30 @@ function editSvgPaths(w, host) {
 }
 function flashFields(w, host) {
   const details = document.createElement("details"),
-    fields = document.createElement("div");
-  details.open = !!w.flash;
+    fields = document.createElement("div"),
+    sweep = sweepLayer(w),
+    hasFill = sweep && sweepDisplays.has(w.arcDisplay);
+  details.open = sweep || !!w.flash;
   fields.className = "fields";
   details.append(uiText("summary", "Flash"), fields);
   host.append(details);
   fields.append(
     field("Enable flash", "checkbox", !!w.flash, (enabled) => {
       change(() => {
-        w.flash = enabled ? { ...defaultFlash } : null;
+        if (!enabled) {
+          w.flash = null;
+          return;
+        }
+        w.flash = { ...defaultFlash };
+        if (!sweep) return;
+        if (hasFill) w.flash.target = "lit";
+        const reading = layerReading(w);
+        if (!isReading(reading)) return;
+        w.flash.reading = "layer";
+        if (reading !== "rpm") {
+          const { min, max } = range(reading);
+          w.flash.threshold = num(min + (max - min) * 0.8);
+        }
       });
     }),
   );
@@ -1418,6 +1433,26 @@ function flashFields(w, host) {
       rule[key] = value;
     });
   const choices = (options) => ({ choices: options });
+  if (sweep)
+    fields.append(
+      field(
+        "Flash target",
+        "select",
+        rule.target ?? "layer",
+        (v) => set("target", v),
+        choices([
+          ["lit", "Lit sweep only"],
+          ["layer", "Entire layer"],
+        ]),
+      ),
+    );
+  if (sweep && !hasFill && rule.target === "lit")
+    fields.append(
+      uiText(
+        "p",
+        "Select a display with sweep fill or flash the entire layer.",
+      ),
+    );
   fields.append(
     field(
       "Flash reading",
