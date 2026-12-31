@@ -27,7 +27,7 @@ function valueAllowed(value) {
   if (/url\s*\(/i.test(value)) return ref.test(value.trim());
   return true;
 }
-function copyStyle(source, target, isRoot) {
+function styleDeclarations(source, isRoot) {
   const decls = [];
   for (const entry of source.split(";")) {
     if (!entry.trim()) continue;
@@ -37,11 +37,56 @@ function copyStyle(source, target, isRoot) {
     if (i < 1) throw Error("Invalid inline SVG style");
     // This legacy property supports filter effects, which the importer omits.
     if (isRoot && key === "enable-background") continue;
-    if (!styleNames.has(key)) throw Error(`Unsupported inline SVG style: ${key}`);
-    if (!valueAllowed(value)) throw Error(`Unsupported value for SVG style: ${key}`);
+    if (!styleNames.has(key))
+      throw Error(`Unsupported inline SVG style: ${key}`);
+    if (!valueAllowed(value))
+      throw Error(`Unsupported value for SVG style: ${key}`);
     decls.push(`${key}:${value}`);
   }
-  if (decls.length) target.setAttribute("style", decls.join(";"));
+  return decls;
+}
+// Illustrator commonly uses simple class rules to avoid repeating SVG paint attributes.
+// Only flatten these rules; never copy a stylesheet or apply it to the document.
+function classRules(root) {
+  const rules = [],
+    sheets = new Set();
+  const name = /^[a-z_][\w-]*$/i;
+  for (const node of root.children) {
+    if (node.namespaceURI !== namespace || node.localName !== "style") continue;
+    if (
+      node.children.length ||
+      [...node.attributes].some(
+        (a) =>
+          a.namespaceURI !== xmlns &&
+          (a.namespaceURI || a.localName !== "type" || a.value !== "text/css"),
+      )
+    )
+      throw Error("Only static SVG styles are supported");
+    const source = node.textContent.trim();
+    if (source.length > 16384 || (source && !source.endsWith("}")))
+      throw Error("Invalid SVG stylesheet");
+    for (const rule of source.split("}")) {
+      if (!rule.trim()) continue;
+      const i = rule.indexOf("{");
+      const selectors = rule
+        .slice(0, i)
+        .split(",")
+        .map((selector) => selector.trim());
+      if (
+        i < 1 ||
+        selectors.length > 32 ||
+        !selectors.every((s) => s.startsWith(".") && name.test(s.slice(1)))
+      )
+        throw Error("Use simple class selectors in SVG styles, such as .st0");
+      if (rules.length >= 128) throw Error("SVG has too many style rules");
+      rules.push({
+        classes: selectors.map((s) => s.slice(1)),
+        declarations: styleDeclarations(rule.slice(i + 1), false),
+      });
+    }
+    sheets.add(node);
+  }
+  return { rules, sheets };
 }
 function sizeOf(root) {
   const absolute = (attr) => {
@@ -139,10 +184,19 @@ function cleanSvg(source) {
     throw Error("Choose a valid SVG file");
   const dims = sizeOf(root),
     doc = document.implementation.createDocument(namespace, "svg", null);
-  let count = 0;
+  const { rules, sheets } = classRules(root),
+    encoder = new TextEncoder();
+  let count = sheets.size,
+    styleBytes = 0;
   function copy(from, to, depth, children = from.childNodes) {
     if (++count > 2000 || depth > 32)
       throw Error("SVG has too many elements or nested layers");
+    const classes = new Set(
+      (from.getAttribute("class") ?? "").split(/[ \t\n\r\f]+/),
+    );
+    const declarations = rules
+      .filter((rule) => rule.classes.some((key) => classes.has(key)))
+      .flatMap((rule) => rule.declarations);
     for (const a of from.attributes) {
       if (a.namespaceURI === xmlns) continue;
       // Illustrator and icon libraries use this as a layer label, not artwork.
@@ -179,16 +233,25 @@ function cleanSvg(source) {
         to.setAttributeNS(a.namespaceURI, "xml:space", a.value);
         continue;
       }
+      if (!a.namespaceURI && a.localName === "class") continue;
       if (!a.namespaceURI && a.localName === "style") {
-        copyStyle(a.value, to, from === root);
+        for (const declaration of styleDeclarations(a.value, from === root))
+          declarations.push(declaration);
         continue;
       }
       if (a.namespaceURI || !attrs.has(a.localName) || !valueAllowed(a.value))
         throw Error(`Unsupported SVG attribute: ${a.name}`);
       to.setAttribute(a.name, a.value);
     }
+    if (declarations.length) {
+      const style = declarations.join(";");
+      styleBytes += encoder.encode(style).length;
+      if (styleBytes > maxSvgBytes)
+        throw Error("SVG exceeds 512 KiB after validation");
+      to.setAttribute("style", style);
+    }
     for (const node of children) {
-      if (node.nodeType === Node.COMMENT_NODE) continue;
+      if (node.nodeType === Node.COMMENT_NODE || sheets.has(node)) continue;
       if (
         node.nodeType === Node.TEXT_NODE ||
         node.nodeType === Node.CDATA_SECTION_NODE

@@ -465,6 +465,54 @@ test("Add image accepts SVG layer labels and legacy Illustrator export settings"
   await expect(img).toHaveCount(1);
 });
 
+test("Add image flattens simple SVG class fills and retains inline overrides", async ({
+  page,
+}) => {
+  await page.goto(DESIGNER_URL + "?test=1&mode=components");
+  const frame = editor(page);
+  const upload = frame.locator("#image-file");
+  const file = (rules) => ({
+    name: "class-painted-icon.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><style type="text/css">${rules}</style><path class="st0" d="M10 10 H50 V50 Z"/><path class="st0 trim" style="stroke:#332211" d="M60 60 H90 V90 Z"/></svg>`,
+    ),
+  });
+  await upload.setInputFiles(
+    file(".st0{fill:#010002;stroke:#ffffff} .trim{fill:#223344}"),
+  );
+  const img = frame.locator("#canvas image");
+  await expect(img).toBeVisible();
+  const paints = await img.evaluate((image) => {
+    const src = image.getAttribute("href");
+    const doc = new DOMParser().parseFromString(
+      decodeURIComponent(src.split(",")[1]),
+      "image/svg+xml",
+    );
+    return {
+      includesRules: !!doc.querySelector("style, [class]"),
+      paths: [...doc.querySelectorAll("path")].map((path) => [
+        path.style.fill,
+        path.style.stroke,
+      ]),
+    };
+  });
+  expect(paints).toEqual({
+    includesRules: false,
+    paths: [
+      ["rgb(1, 0, 2)", "rgb(255, 255, 255)"],
+      ["rgb(34, 51, 68)", "rgb(51, 34, 17)"],
+    ],
+  });
+  await upload.setInputFiles(
+    file(".st0{fill:url(https://example.invalid/paint.svg#fill)}"),
+  );
+  await expect(frame.locator("#status")).toContainText(
+    "Unsupported value for SVG style: fill",
+  );
+  await expect(img).toHaveCount(1);
+});
+
 test("a linear sweep can flash without changing its track or color bands", async ({
   page,
 }) => {
