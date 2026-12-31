@@ -58,6 +58,39 @@ test("Components preserves canvas edits while switching Studio modes", async ({
   );
 });
 
+test("the Components title and mode switch have separate space at every breakpoint", async ({
+  page,
+}) => {
+  await page.goto(DESIGNER_URL + "?test=1&mode=components");
+  await expect(page.locator("#mode-components")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  for (const width of [320, 390, 500, 768, 1366]) {
+    await page.setViewportSize({ width, height: 840 });
+    const layout = await page.evaluate(() => {
+      const title = document.querySelector(".brand strong");
+      const text = document.createRange();
+      text.selectNodeContents(title);
+      const textBox = text.getBoundingClientRect();
+      const tabs = document
+        .querySelector(".mode-switch")
+        .getBoundingClientRect();
+      const brand = title.closest(".brand").getBoundingClientRect();
+      return {
+        textFits: textBox.right <= brand.right,
+        gap: Math.max(tabs.left - textBox.right, tabs.top - brand.bottom),
+        headerWidth: document.querySelector(".studio-header").scrollWidth,
+        stacked: tabs.top >= brand.bottom,
+      };
+    });
+    expect(layout.textFits).toBe(true);
+    expect(layout.gap).toBeGreaterThanOrEqual(8);
+    expect(layout.headerWidth).toBeLessThanOrEqual(width);
+    expect(layout.stacked).toBe(width < 500);
+  }
+});
+
 test("Components exports and imports library files without uploading", async ({
   page,
 }) => {
@@ -180,9 +213,7 @@ test("sweeps and ticks can share a custom speed scale without capping the readou
   await setSpeed(260);
   await expect(live).toHaveAttribute("d", full);
   await expect(
-    frame
-      .locator("#canvas .layer-hit > text")
-      .filter({ hasText: /^260$/ }),
+    frame.locator("#canvas .layer-hit > text").filter({ hasText: /^260$/ }),
   ).toBeVisible();
   await frame.getByRole("button", { name: "Save component" }).click();
   await page.reload();

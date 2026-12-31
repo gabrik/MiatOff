@@ -7,19 +7,22 @@
     <title>MiatOff Meters Designer</title>
     <link rel="stylesheet" href="studio-v3.css" />
     <style>
-      .brand strong {
-        white-space: nowrap;
+      .studio-header > .brand > div {
+        min-width: 0;
       }
-      /* The switch sits at the same place in both modes: the brand keeps one width instead of taking the free
-         space, and the actions take it (they sit at the right edge). */
+      .brand strong {
+        display: block;
+        overflow-wrap: anywhere;
+      }
+      /* Reserve room for the longest title in all three modes. */
       @media (min-width: 768px) {
         .studio-header {
           gap: 16px;
+          flex-wrap: wrap;
         }
-        /* The longest title (MiatOff Meters Designer) next to the icon. */
         .studio-header > .brand {
           flex: none;
-          width: 228px;
+          width: 272px;
           min-width: 0;
         }
         .studio-header > nav {
@@ -27,6 +30,19 @@
         }
         .studio-header > nav button {
           white-space: nowrap;
+        }
+        .studio-header > nav:not(.home-actions) {
+          flex: 1 1 auto;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 5px;
+        }
+        .studio-header #save-status {
+          flex: 1 1 0;
+          min-width: 0;
+          width: auto;
+          max-width: 160px;
+          contain: inline-size;
         }
       }
       /* When the header wraps, the first row is as tall in both modes (the Meters editing-detail control's height),
@@ -107,14 +123,6 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      @media (max-width: 1199px) {
-        .studio-header {
-          flex-wrap: wrap;
-        }
-        .studio-header nav {
-          margin-left: auto;
-        }
-      }
       /* Phones: the title and the switch on the first row, the actions on the second, then (Meters)
          the editing-detail control. */
       @media (max-width: 767px) {
@@ -139,6 +147,28 @@
         }
         .brand {
           min-width: 0;
+        }
+      }
+      @media (max-width: 499px) {
+        .studio-header {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .studio-header > .mode-switch {
+          grid-column: 1;
+          grid-row: 2;
+          justify-self: start;
+          flex-wrap: wrap;
+        }
+        .studio-header > :is(nav, .home-actions) {
+          grid-column: 1;
+          grid-row: 3;
+          flex-wrap: wrap;
+        }
+        .detail-control {
+          grid-row: 4;
+        }
+        .brand .breadcrumb {
+          max-width: none;
         }
       }
     </style>
